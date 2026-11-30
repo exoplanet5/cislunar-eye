@@ -39,6 +39,9 @@
   - **Regime.** Both tracks are retrograde loops 62 000–90 000 km from the Moon, so the two `overrides.tsv` rows now say
     `EM_DRO`. They had said `EM_OTHER` because of the GP-fitted tracks (13 700–50 800 km, "not a DRO"), which these
     vectors supersede. The Space-Track GP stays as the secondary ephemeris. AM6 is kept for EM_* objects that have only a GP.
+  - **2026-11-30: Chang'e 3 CZ-3B third stage moved to the ../neocpsat combined page** (fo adapter with the page's
+    batch_fits.json options; `ephem_skip bgtle,horizons`). Its state file is now the test fixture
+    `tests/fixtures/statevec/2013-070B.txt`. The note below is the 2026-11-13 setup.
   - **2026-11-13: Chang'e 3 CZ-3B third stage (2013-070B) added the same way.** `catalog/statevec/2013-070B.txt` is the
     epoch state (2026 Nov 13.0 TT = 2026-11-12T23:58:50.816 UTC, geocentric J2000 taken as ICRF) of the local Find_Orb fit
     `../Change3/mpecs/2013-070B_2026-11-13.html` (59 of 64 positions, 2026-11-10..13, after its recovery as NEOCP 6L91321 =

@@ -72,6 +72,8 @@ def build_one(row, this, win=None, ctx=None, states=None):
             table.now_utc, table.t0_utc, table.t1_utc = iso(win.now_s), this[0], this[1]
             table.save(STATES if states is None else states)
             item |= {"status": "ok", "segments": len(table.segments), "samples": sum(s.n for s in table.segments)}
+            if table.caveat:                      # what it was built from, for the run's one-line summary
+                item["built_from"] = table.caveat.split(";")[0][:160]
     except Exception as e:
         item |= {"status": "failed", "error": f"{type(e).__name__}: {e}", "traceback": traceback.format_exc()}
     wait = fo.lock_wait() - wait
@@ -179,7 +181,8 @@ def states(args, win, ctx) -> dict:
         done[item["status"] if item["status"] in done else "failed"] += 1
         print(f"[{i}/{len(rows)}] {cid:34s} {item['adapter']:9s} {item['status']:7s} {item['seconds']:6.1f}s "
               + (f"(+{item['lock_wait_s']:.0f}s on fo.lock) " if item.get("lock_wait_s") else "")
-              + f"{item.get('samples', '') or item.get('error', '')[:90]}", flush=True)
+              + f"{item.get('samples', '') or item.get('error', '')[:90]}"
+              + (f"  {item['built_from']}" if item.get("built_from") else ""), flush=True)
         report["states_run"] = {"jobs": jobs, "targets": len(rows), "wall_s": round(time.time() - t_run, 1)}
         write_json(BUILD / "states_report.json", report)
     if any(v.get("adapter") == "horizons" and v.get("status") == "ok" and v.get("window") == this for v in report["targets"].values()):

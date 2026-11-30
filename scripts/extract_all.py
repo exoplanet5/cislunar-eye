@@ -6,6 +6,8 @@
                                                (work/fo.lock, shared with cle.adapters.fo)
     lunarmission  extract_lunarmission.py      --offline: the cached wiki / Horizons / Space-Track snapshots
     rocketdebris  extract_rocketdebris.py      ../rocketdebris + cached SATCAT/GP (offline)
+    localfit      extract_localfit.py          catalog/statevec files with a <SOURCE> glob follow the newest local
+                                               Find_Orb fit it matches (a project such as ../Change3), with manual.tsv's row (offline)
     spacetrack    extract_spacetrack_gp.py     Space-Track class/gp through the skill CLI; skipped (not failed)
                                                with --offline or without credentials (ST_USERNAME/ST_PASSWORD
                                                or ~/.config/space-track/credentials.json)
@@ -38,6 +40,7 @@ STEPS = [  # name, script, arguments, needs the network
     ("neocpsat", "extract_neocpsat.py", [], False),
     ("lunarmission", "extract_lunarmission.py", ["--offline"], False),
     ("rocketdebris", "extract_rocketdebris.py", [], False),
+    ("localfit", "extract_localfit.py", [], False),
     ("spacetrack", "extract_spacetrack_gp.py", [], True),
 ]
 

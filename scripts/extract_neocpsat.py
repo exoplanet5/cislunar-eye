@@ -256,6 +256,12 @@ META = {
              "(lunar distance) -> 0.0114 AU (1.71 Mkm) Sep 14, still "
              "receding: probably departed the Earth-Moon system by mid-Sep "
              "2026 (inference, not a neocpsat statement)."),
+    "Chang'e 3 upper stage": dict(
+        name="Chang'e 3 CZ-3B Y23 stage 3", cospar="2013-070B", norad="39459", obj_type="rocket_body",
+        regime="auto", status="derelict", bill_re=r"2013-070B|Chang'e 3",
+        other=["CZ-3B Y23 Stage 3", "Chang'e 3 booster"],
+        note="NORAD/COSPAR from the ../neocpsat catalog note ('2013-070B = NORAD 39459'): the CZ-3B third stage of the "
+             "2013-12-01 Chang'e 3 launch, recovered on the NEOCP Nov 2026 (6L91321 = C46T5A1 = A11JGmd, P13 CE3P13N)."),
     "Tiandu-1": dict(
         name="Tiandu-1", cospar="2024-051C", norad="59278", obj_type="payload",
         regime="auto", status="active", bill_re=r"2024-051C|Tiandu",

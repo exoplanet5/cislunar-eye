@@ -99,8 +99,8 @@ class MakeWindowTest(unittest.TestCase):
 
     def test_one_target_and_read_only_goals_keep_the_last_builds_window(self):
         """make one T=cid: the window of build/states_report.json (STATES_REPORT) unless CLE_NOW is given, so export
-        still draws every other target (DW-02); offline extract + catalog, states --only T --fetch, then
-        export validate site sanity in a sub-make of the same window; no sweep, no bulk update-*, no tests."""
+        still draws every other target (DW-02); offline extract + catalog, states --only T --fetch, then export site
+        in a sub-make of the same window; no sweep, no bulk update-*, no reports or checks (validate, sanity, tests)."""
         with tempfile.TemporaryDirectory() as d:
             rep = Path(d) / "states_report.json"
             rep.write_text(json.dumps({"now_utc": "2026-10-22T13:00:00Z"}))
@@ -108,11 +108,11 @@ class MakeWindowTest(unittest.TestCase):
                 out, found = make_n("one", env_now, "T=spektr-r,dro-a", f"STATES_REPORT={rep}")
                 self.assertEqual(set(found), {want}, out)
                 steps = ["extract_all.py --offline", "build_master.py --now " + want[:10], "git diff --stat -- catalog/",
-                         "states --only spektr-r,dro-a --fetch", "cle.py export", "cle.py validate",
-                         "build_site.mjs", "sanity_check.py"]
+                         "states --only spektr-r,dro-a --fetch", "cle.py export", "build_site.mjs"]
                 at = [out.index(s) for s in steps]
                 self.assertEqual(at, sorted(at), out)
-                for never in ("horizons_sweep", "--adapter", "--refresh", "states --offline", "unittest", "browser.mjs", "prune.py"):
+                for never in ("horizons_sweep", "--adapter", "--refresh", "states --offline", "cle.py validate", "sanity_check.py",
+                              "unittest", "browser.mjs", "prune.py"):
                     self.assertNotIn(never, out)
             for goals in (["build"], ["export", "validate", "site"], ["sanity"], ["build", "publish"]):   # read build/states only
                 _, found = make_n(goals[0], None, *goals[1:], f"STATES_REPORT={rep}")

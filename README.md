@@ -287,7 +287,7 @@ runs combine only when they pass the same `CLE_NOW`.
 | `status` | git (read) | `scripts/status.py`: ages of the Horizons/GP/fo stamps, master list, `~/tles` HEAD, last daily log; exit 1 when the last daily is > 36 h old (or failed) |
 | `install-launchd` / `uninstall-launchd` | no | opt-in: copy the `ops/launchd` template (daily) to `~/Library/LaunchAgents` and load it / unload and remove it, plus the retired hourly `com.cislunar-eye.neocp` agent if a machine still has it; never run by `setup` or `daily` |
 | `prune` / `prune-apply` | no | `scripts/prune.py`: dry run / apply. `work/cache/fo` keeps the stamps `build/` references plus the previous one per fit; in kept stamps the other run directories (one-day chunks, legs, probes, rejected candidates) are trimmed to `obs.txt`, `elements.txt`, `command.json`, `fo_stdout.txt` and a gzipped `ephem.txt`; every other stamp is deleted. `work/cache/horizons_eph` keeps the referenced stamps plus the two newest. Stamps younger than 1 h are left alone; refuses while another run holds `work/make.lock` or `work/fo.lock` |
-| `one` | its own adapter only | `make one T=cid[,cid]`: `extract --offline`, `catalog`, `states --only T --fetch` (Horizons re-probes the solution once the cached probe is > 20 h old; `--fetch` pulls its Space-Track set; find_orb refits), then `export validate site sanity`, all in the last build's window (`now_utc` of `build/states_report.json`; `CLE_NOW=` overrides), so every other target stays drawn as built. ≈ 20–30 s (3 targets, 21 s on 2026-11-23) instead of the daily's ≈ 40 min. A cid that is not a drawn target stops it; a note names other targets whose ephemeris the catalog step changed (they keep their old states until rebuilt). `ops/run.sh one T=...` takes the lock and logs to `work/logs/one-<date>.log` |
+| `one` | its own adapter only | `make one T=cid[,cid]`: `extract --offline`, `catalog`, `states --only T --fetch` (Horizons re-probes the solution once the cached probe is > 20 h old; `--fetch` pulls its Space-Track set; find_orb refits), then `export site` (the reports and checks are the daily's), all in the last build's window (`now_utc` of `build/states_report.json`; `CLE_NOW=` overrides), so every other target stays drawn as built. ≈ 20–30 s (3 targets, 21 s on 2026-11-23) instead of the daily's ≈ 40 min. A cid that is not a drawn target stops it; a note names other targets whose ephemeris the catalog step changed (they keep their old states until rebuilt). `ops/run.sh one T=...` takes the lock and logs to `work/logs/one-<date>.log` |
 | `daily` | yes | `extract sweep catalog update-horizons update-gp tles-status update-fits states export validate site test sanity test-browser`, then `prune-apply` (non-fatal) |
 
 A full offline rebuild for the 2026-10-22T12:00Z window:
@@ -321,7 +321,13 @@ it repeats to ≈ 0.05 km, and the NEOCP-class fits stay bitwise identical betwe
   targets' runs alone) is ≈ 18 MB. Requests to the helper run find_orb in `work/cache/request/fo/`, outside prune.
 - Weekly: the daily's `sweep` step re-probes Horizons once the audit table is more than 7 d old (`make sweep FORCE=1`
   by hand).
-- By hand: a new state vector replaces its file in `catalog/statevec/`. Set the matching `[date..date]` in
+- A few targets with new inputs: `ops/refresh.sh <cid> ...` runs `make one` here, then `ops/server/deploy.sh one` on
+  the LAN server, and prints one line per target for each machine. It doesn't publish, and the checks stay with the
+  daily and weekly runs. neocpsat targets (Spektr-R, Chang'e 3 R/B, Chang'e 6 ...) follow their newest combined page,
+  refitted with the options `../neocpsat/batch_fits.json` registers for it. A state file with `<SOURCE>glob</SOURCE>`
+  follows the newest local Find_Orb pseudo-MPEC it matches, including its `manual.tsv` row
+  (`scripts/extract_localfit.py`, part of every extract).
+- By hand: a new state vector replaces its file in `catalog/statevec/`. Optional `<AMR>` (m²/kg) and `<CR>` (default 1) tags switch on hpop's cannonball radiation pressure: Find_Orb's fitted AMR with Cr 1 gives the same push. Set the matching `[date..date]` in
   `catalog/sources/manual.tsv` (a test checks it), then `make one T=<cid>` or wait for the daily. After `../neocpsat`
   changes (a new MPEC, observations): `make one T=<cid>[,<cid>]` for the targets it touched (the daily runs
   `update-fits` when `scripts/fits_changed.py` says so).
@@ -374,13 +380,12 @@ only by an explicit `make install-launchd` (copy to `~/Library/LaunchAgents` + `
   caveat says "stale" once the vector is more than 30 d from now. The earlier GP-fitted tracks put DRO-A 13,700–50,800 km
   from the Moon ("lunar-bound, not a DRO") and were 105,000 km off the new vector at 2026-10-25. That came from SDP4
   mean elements fitted to a DRO, which are not a Kepler orbit. The GP stays as the secondary ephemeris.
-- **Chang'e 3 CZ-3B third stage (2013-070B) comes from the Find_Orb fit of 2026-11-13** (ARCHITECTURE AM14), not from
-  its Space-Track GP of 2026-10-13. `catalog/statevec/2013-070B.txt` is the fit's epoch state (2026 Nov 13.0 TT) from
-  `../Change3/mpecs/2013-070B_2026-11-13.html` (59 of 64 positions, 2026-11-10..13), propagated with `../hpop` (badge
-  **S**). The track is within 141 km of Find_Orb's own ephemeris to 2026-11-28. That offset is a Find_Orb model effect:
-  with only Sun/Earth/Moon as perturbers it omits the planets' pull on the object (about 2e-10 km/s², mostly Venus),
-  which hpop's geocentric integration does not need. Before 2026-11-10 the track is a backward propagation of a
-  3.4-day arc.
+- **Chang'e 3 CZ-3B third stage (2013-070B) follows the neocpsat combined page, as Spektr-R** (since 2026-11-30;
+  `ephem_skip bgtle,horizons` in `catalog/overrides.tsv`). `../neocpsat/mpecs/Chang'e 3 upper stage_combined.html` is
+  refitted with its `batch_fits.json` options: `-c 6L91321`, radiation pressure, `PERTURBERS=7fe` and outlier rejection
+  off. That fit is Nov 10–29, 87 positions, AMR 0.0093 m²/kg. The `../Change3` fit of the same 87 positions, which the
+  target followed through a hand-supplied state vector from 2026-11-13 to 2026-11-30, agrees with it to 1.2 km over the
+  window. Bill Gray's `13070b26.tle` (from that `../Change3` fit) and Horizons -139459 (TLE-based, 2021) are skipped.
 - **Spektr-R follows the neocpsat find_orb fit, not Horizons** (`spektr-r  ephem_skip  horizons` in
   `catalog/overrides.tsv`). Horizons -557 is built from TLEs and ends 2026-11-04. The object's plane has turned since
   January (i 83° → 23°), so `../neocpsat/catalog.csv` fits it separately: the Nov 10–20 joint fit

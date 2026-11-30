@@ -227,7 +227,7 @@ class SourceSchemaTest(unittest.TestCase):
 class ExtractAllTest(unittest.TestCase):
     def test_plan_and_dry_run(self):
         names = [n for n, _, _ in xa.plan(offline=True)]
-        self.assertEqual(names, ["billgray", "neocpsat", "lunarmission", "rocketdebris", "spacetrack"])
+        self.assertEqual(names, ["billgray", "neocpsat", "lunarmission", "rocketdebris", "localfit", "spacetrack"])
         self.assertEqual([skip for _, _, skip in xa.plan(offline=True)][-1], "offline")
         self.assertTrue(all(cmd[1] == "-I" for _, cmd, _ in xa.plan(False)))
         self.assertIn("--offline", xa.plan(False)[2][1])

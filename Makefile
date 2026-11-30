@@ -3,6 +3,7 @@
 #   make build            offline: dist/data/*.js + dist/index.html
 #   CLE_NOW=2026-10-21T13:00:00Z make states export validate
 #   make one T=spektr-r   these targets only (cid[,cid]), rebuilt inside the last build's window; the rest stay as built
+#   ops/refresh.sh spektr-r   the same, then on the LAN server (ops/server/deploy.sh one)
 # One make = one window: CLE_NOW is fixed once here (wall clock floored to the hour when unset or empty, DW-01; the
 # last build's window for goals that only read build/states, see PINNED) and exported to every step; each target echoes it. NEOCP objects are not scheduled: the viewer requests them one
 # designation at a time; `make neocp-live` is a manual refresh of the catalog source neocp.tsv only.
@@ -165,14 +166,15 @@ uninstall-launchd:                    # unload the agents (and the legacy hourly
 
 all: states export validate site     # then: make test test-browser sanity
 
-# one: new inputs offline (extract --offline + catalog), then only T's states, online for its own adapter (Horizons
-# re-probes the solution once the cached probe is > 20 h old, --fetch pulls its Space-Track GP set, find_orb refits),
-# then export validate site sanity; the other targets keep their states (a note names those the catalog moved)
+# one: new inputs offline (extract --offline + catalog, incl. <SOURCE> local fits), then only T's states, online
+# for its own adapter (Horizons re-probes the solution once the cached probe is > 20 h old, --fetch pulls its Space-Track
+# GP set, find_orb refits), then export site: the page. The reports and checks (validate, sanity, tests) are the daily's.
+# The other targets keep their states (a note names those the catalog moved). ops/refresh.sh: this, then the LAN server.
 one: EXTRACT_FLAGS = --offline
 one: extract catalog
 	$(NOW)
 	$(CLE) states --only $(T) --fetch
-	$(MAKE) --no-print-directory export validate site sanity
+	$(MAKE) --no-print-directory export site
 
 weekly: neocp-live daily              # the LAN server's weekly job (ops/server/weekly.sh): NEOCP catalog source, then the full refresh
 

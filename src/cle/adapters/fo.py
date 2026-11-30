@@ -5,7 +5,10 @@ back from ../neocpsat/data/*.txt, i.e. the member designations' files concatenat
 work/cache/neocpsat_fo/<desig>/ (its obs.txt and fo_args.txt). Local fo refits them (-c <page desig>, -h 0 when
 the page is heliocentric else -h 3, -g 17 when the page fitted an AMR, -i) in a fresh -O directory under
 work/cache/fo/<stamp>/, serialised by work/fo.lock, with a copy of ~/.find_orb/environ.dat that overrides
-EPHEM_START (TT for vectors), EPHEM_STEPS, VECTOR_OPTS=0,AU,86400 (J2000 equator km, km/s) and REDACTED.
+EPHEM_START (TT for vectors), EPHEM_STEPS, VECTOR_OPTS=0,AU,86400 (J2000 equator km, km/s) and REDACTED. A page that
+../neocpsat registers in batch_fits.json (the options that reproduce it) is refitted with those instead: -c combine_as,
+-h 0 / 3 from its frame, -g 17 when srp, and its settings (e.g. PERTURBERS=7fe, OUTLIER_REJECTION_LIMIT=9999999),
+which travel in the args as KEY=VALUE items (so they are part of the verdict key) and go into the environ copy.
 `-E 0 -C 500` writes geocentric geometric state vectors with TT epochs, which are converted to UTC; a second run
 with -E 16 gives the 1-sigma sky uncertainty, sigma_km = sigma" x delta / 206265. Every fit is first run with a
 1-row table (the differential correction is the cost; a window table adds 0.1-0.7 s and up to 3 MB): candidates
@@ -77,6 +80,8 @@ STAMP = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 WORKERS = 8                      # concurrent fo runs of one fit inside one lock hold (legs, one-day chunks)
 PATH_MAX = 93                    # fo truncates a longer -O path (strlcpy overflow, rc 255)
 STEPS = 10                       # -y: full improvement steps after fo's automatic (wall-clock limited) ones
+REGISTRY = NEO / "batch_fits.json"   # ../neocpsat: per combined page, the fo options that reproduce it
+SETTING = re.compile(r"[A-Z][A-Z0-9_]*=\S*")   # an environ.dat setting carried in fo args (registry pages)
 
 
 def jd(t_s, tt=False):
@@ -147,6 +152,19 @@ def page_args(el, desig):
     return ["-c", desig, "-h", "0" if el["helio"] else "3"] + (["-g", "17"] if el["amr"][1] else [])
 
 
+def registry_args(page):
+    """fo args for a page ../neocpsat/batch_fits.json registers (None otherwise): its combine_as, frame, SRP and
+    settings, the options neocpsat's tracklet.py fits the page with."""
+    try:
+        b = json.loads(REGISTRY.read_text()).get(Path(page).name)
+    except (OSError, ValueError):
+        return None
+    if not b:
+        return None
+    return (["-c", b["combine_as"], "-h", "0" if b.get("frame") == "helio" else "3"] + (["-g", "17"] if b.get("srp") else [])
+            + [f"{k}={v}" for k, v in sorted((b.get("settings") or {}).items())])
+
+
 def resolve(ref):
     """(obs lines, fo args, page path, members) for a neocpsat_fit reference '<path>@<date>'."""
     path = (ROOT / ref.split("@")[0]).resolve()
@@ -162,7 +180,7 @@ def resolve(ref):
         members[f or "page"] += 1
         lines += got
     desig = Counter(ln[5:12].strip() or ln[:5].strip() for ln in lines if is_obs(ln)).most_common(1)[0][0]
-    return lines, page_args(elements(page_text(path)), desig), path, dict(members)
+    return lines, registry_args(path) or page_args(elements(page_text(path)), desig), path, dict(members)
 
 
 _hold = threading.Lock(), [0, None, 0.0]  # depth, file and summed wait (s) of this process's hold on LOCK
@@ -216,9 +234,9 @@ def short(label, room=7):
     return label[:budget - 9].rstrip("_-") + "_" + hashlib.sha256(label.encode()).hexdigest()[:8]
 
 
-def environ(path, start_jd, n, step):
-    over = {"EPHEM_START": f"{start_jd:.9f}", "EPHEM_STEPS": f"{n} {step}", "EPHEM_STEP_SIZE": step.rstrip("dhms"),
-            "VECTOR_OPTS": f"0,{AU},86400", "REDACTED": ""}
+def environ(path, start_jd, n, step, settings=None):
+    over = {**(settings or {}), "EPHEM_START": f"{start_jd:.9f}", "EPHEM_STEPS": f"{n} {step}",
+            "EPHEM_STEP_SIZE": step.rstrip("dhms"), "VECTOR_OPTS": f"0,{AU},86400", "REDACTED": ""}
     out, seen = [], set()
     for ln in ENVIRON.read_text().splitlines():
         key = ln.split("=", 1)[0] if "=" in ln and not ln.startswith(" ") else None
@@ -244,7 +262,9 @@ def run(label, lines, args, t0_s, n, step_s, option="0", scratch=False):
     d.mkdir(parents=True)
     (d / "obs.txt").write_text("\n".join(lines) + "\n")
     step = f"{step_s / 60:g}m" if step_s < 3600 else f"{step_s / 3600:g}h"
-    environ(d / "fo_env.dat", float(jd(t0_s, tt=option == "0")), n, step)
+    settings = dict(a.split("=", 1) for a in args if SETTING.fullmatch(a))       # registry settings -> environ copy
+    args = [a for a in args if not SETTING.fullmatch(a)]
+    environ(d / "fo_env.dat", float(jd(t0_s, tt=option == "0")), n, step, settings)
     cmd = [str(FO), str(d / "obs.txt"), *args, *([] if "-y" in args else ["-y", str(STEPS)]), "-i", "-O", str(d),
            "-C", "500", "-E", option, "-e", str(d / "ephem.txt"), "-D", str(d / "fo_env.dat")]
     with locked():

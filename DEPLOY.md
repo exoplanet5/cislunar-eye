@@ -34,7 +34,8 @@ A key is safer than a password in a file:
 ops/server/deploy.sh            # = all: sync, setup, build, restart the helper, install cron (first time; safe to repeat)
 ops/server/deploy.sh code       # after a code or catalog change: sync the project, build, restart the helper
 ops/server/deploy.sh refresh    # run the weekly job now, in the background
-ops/server/deploy.sh one change-6-orbiter spektr-r   # mirror ../neocpsat etc., then `make one` for these targets only
+ops/refresh.sh change-3-cz-3b-y23-stage-3            # these targets here (make one), then on the server (deploy.sh one)
+ops/server/deploy.sh one change-6-orbiter spektr-r   # server only: code + hand-kept inputs + ../neocpsat etc., then make one
 ops/server/deploy.sh status     # helper, cron lines, latest logs, make status
 ops/server/deploy.sh ssh        # a shell in the server's project with its environment (HOME=BASE, venv, node, fo)
 ops/server/deploy.sh tles       # mirror ~/tles again after you edit tle_list.txt or add refits (sync copies it only once)
@@ -106,12 +107,15 @@ Tunnel + Cloudflare Access:
 
 ## Notes
 
-- **Catalog edits.** A deploy copies this machine's `catalog/` over the server's. The next weekly run regenerates it,
-  or run `deploy.sh refresh` to do that now.
+- **Catalog edits.** A deploy sends the hand-kept inputs: `overrides.tsv`, `sources/manual.tsv`, `sources/news.tsv`
+  and `statevec/`. The files the server's own runs regenerate (the master list and the extracted sources; `GENERATED`
+  in `deploy.sh`) are sent only while it has none. So a deploy never replaces the server's newer extract with this
+  machine's older one.
 - **Inputs on the server can go stale.** `../neocpsat` and the other sibling inputs are copies. The server sees new
   neocpsat MPECs, observations or wiki edits only after the next `deploy.sh sync` (or `all`/`code`), or `deploy.sh one
-  <cid>`. That copies only the sibling inputs, then rebuilds just those targets in the server's last build window, in
-  about half a minute (log: `work/logs/one-<UTC date>.log`). A code or `catalog/overrides.tsv` change needs `code`.
+  <cid>` / `ops/refresh.sh <cid>`. Those send the project and the sibling inputs, then rebuild just those targets in the
+  server's last build window (log: `work/logs/one-<UTC date>.log`). A `<SOURCE>` local fit outside the siblings
+  reaches the server as the state file and `manual.tsv` row that `make one` wrote here.
 - **Window between runs.** The data window is ±15 d around the build. With a weekly build, the page has about 8 days
   of future coverage just before the next run.
 - **Your TLE edits.** The server's `tles/` started as a copy of `~/tles`, including your uncommitted

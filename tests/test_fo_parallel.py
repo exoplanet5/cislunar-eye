@@ -146,6 +146,36 @@ class StepsTest(unittest.TestCase):
         self.assertEqual(cmds[0][2:4], ["-h", "3"])
 
 
+class RegistryTest(unittest.TestCase):
+    def test_registered_page_options_reach_fo(self):
+        """A page ../neocpsat/batch_fits.json registers is refitted with its options (Spektr-R_combined_2026_11_10:
+        default rejection and fo's automatic perturbers dropped 25 of 72 obs and gave AMR < 0); the settings travel in
+        the args as KEY=VALUE and land in the run's environ copy, never on fo's command line."""
+        reg = {"P_combined.html": {"ident": "P", "combine_as": "A11JwIW", "frame": "geo", "srp": True,
+                                   "settings": {"PERTURBERS": "7fe", "OUTLIER_REJECTION_LIMIT": "9999999"}},
+               "H_combined.html": {"ident": "H", "combine_as": "C46MLP1", "frame": "helio", "srp": False}}
+        with tempfile.TemporaryDirectory(prefix="fo_reg_") as tmp:
+            f = Path(tmp) / "batch_fits.json"
+            f.write_text(json.dumps(reg))
+            env = Path(tmp) / "environ.dat"
+            env.write_text("PERTURBERS=0\nEPHEM_STEPS=10\nOTHER=1\n")
+            with mock.patch.object(fo, "REGISTRY", f):
+                args = fo.registry_args("../x/P_combined.html")
+                self.assertEqual(args, ["-c", "A11JwIW", "-h", "3", "-g", "17", "OUTLIER_REJECTION_LIMIT=9999999", "PERTURBERS=7fe"])
+                self.assertEqual(fo.registry_args("H_combined.html"), ["-c", "C46MLP1", "-h", "0"])
+                self.assertIsNone(fo.registry_args("C46UX71.html"))
+            cmds = []
+            fake = lambda cmd, **kw: (cmds.append(cmd), subprocess.CompletedProcess(cmd, 0, "", ""))[1]
+            with mock.patch.object(fo, "CACHE", Path(tmp)), mock.patch.object(fo, "STAMP", "s"), \
+                    mock.patch.object(fo, "ENVIRON", env), mock.patch.object(fo.subprocess, "run", fake):
+                d = fo.run("a", LINES, args + ["EPHEM_STEPS=99"], WIN.t0_s, 5, 3600.0)
+            self.assertFalse([a for a in cmds[0] if "=" in a])
+            self.assertEqual(cmds[0][2:8], ["-c", "A11JwIW", "-h", "3", "-g", "17"])
+            got = dict(ln.split("=", 1) for ln in (d / "fo_env.dat").read_text().splitlines() if "=" in ln)
+            self.assertEqual((got["PERTURBERS"], got["OUTLIER_REJECTION_LIMIT"], got["OTHER"]), ("7fe", "9999999", "1"))
+            self.assertEqual(got["EPHEM_STEPS"], "5 1h")                  # the run's own table settings always win
+
+
 class LabelTest(unittest.TestCase):
     def test_short_keeps_every_run_path_under_the_limit(self):
         long = "falcon-heavy-013-stage-2_Falcon_Heavy_S2_combined"

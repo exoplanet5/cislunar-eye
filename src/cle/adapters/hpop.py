@@ -2,7 +2,9 @@
 
 A `statevec:<path>[<epoch date>..<epoch date>]` reference (catalog/sources/manual.tsv; path from the project root)
 names a file in hpop's paste format: <EPOCH>ISO UTC</EPOCH> <X> <Y> <Z> <X_DOT> <Y_DOT> <Z_DOT>, in m and m/s,
-Earth-centred ICRF (hpop's defaults for that format). hpop's own propagator (Moon-centred ICRF, DOP853 rtol 1e-12,
+Earth-centred ICRF (hpop's defaults for that format). Optional <AMR> (m^2/kg) and <CR> (default 1) switch on hpop's
+cannonball radiation pressure (no eclipses), e.g. for a Find_Orb fit with a free AMR: Find_Orb's AMR with Cr 1 is the
+same push (hpop and Find_Orb use P = 4.56e-6 N/m^2 at 1 AU); hpop's own reader ignores the two tags. hpop's own propagator (Moon-centred ICRF, DOP853 rtol 1e-12,
 GRGM660 lunar harmonics to degree 10 inside 50 000 km, Earth and Sun point masses, DE440s through astropy) takes the
 state from its epoch to both window ends (backward with a negative duration); its dense output is re-centred on the
 Earth with the build Context's DE440s Moon and sampled on the regime grid (cle.nbody.segments). quality=fit within
@@ -34,6 +36,7 @@ from cle.timeutil import iso, parse_iso
 ROOT = nbody.ROOT
 HPOP_DIR = Path(os.environ.get("CLE_HPOP_DIR") or ROOT.parent / "hpop")
 TAGS = ("X", "Y", "Z", "X_DOT", "Y_DOT", "Z_DOT")
+FORCE_TAGS = ("AMR", "CR")  # optional: cannonball radiation pressure (area-to-mass m^2/kg, reflectivity, default 1)
 FIT_DAYS = 30               # quality=fit within this many days of the state epoch, extrap beyond (and the caveat says stale)
 _HPOP = None
 
@@ -73,6 +76,29 @@ def read_state(path):
     return parse_iso(epoch + "Z"), epoch, rv
 
 
+def read_force(path):
+    """{'amr': m^2/kg, 'cr': ...} from the optional <AMR> / <CR> tags (radiation pressure on), else None (gravity only)."""
+    text = Path(path).read_text()
+    val = {k: re.search(rf"<{k}>\s*([^<]+?)\s*</{k}>", text, re.IGNORECASE) for k in FORCE_TAGS}
+    amr, cr = (float(val[k][1]) if val[k] else None for k in FORCE_TAGS)
+    if amr is None:
+        if cr is not None:
+            raise ValueError(f"{Path(path).name}: <CR> without <AMR>")
+        return None
+    cr = 1.0 if cr is None else cr
+    if not (0 < amr < 1 and 0 < cr <= 2):
+        raise ValueError(f"{Path(path).name}: AMR {amr} m^2/kg, Cr {cr}: not a cannonball radiation pressure")
+    return {"amr": amr, "cr": cr}
+
+
+def config(force=None):
+    """hpop's HPOPConfig: its defaults (gravity only), plus cannonball radiation pressure when `force` names it."""
+    cfg = hpop().HPOPConfig()
+    if force:
+        cfg.srp, cfg.cr, cfg.area_mass_ratio = True, float(force["cr"]), float(force["amr"])
+    return cfg
+
+
 def trajectory(ctx, epoch, te, rv, a_s, b_s, config=None):
     """Dense geocentric ICRF rv(t) on [min(a, te), max(b, te)]: hpop runs from the epoch state to each end."""
     from astropy.time import Time
@@ -105,9 +131,10 @@ def build(target, win, ctx):
     _, ref, _ = primary(target)
     path = ROOT / ref
     te, epoch, rv = read_state(path)
+    force = read_force(path)
     hp = hpop()
     step = nbody.step_for(target["regime"])
-    traj = trajectory(ctx, epoch, te, rv, win.t0_s, win.t1_s)
+    traj = trajectory(ctx, epoch, te, rv, win.t0_s, win.t1_s, config(force))
     fa, fb = te - FIT_DAYS * 86400, te + FIT_DAYS * 86400
     starts = [win.t0_s] + [s for s in (fa, fb) if win.t0_s < s < win.t1_s]
     qual = ["fit" if fa <= s < fb or (s == win.t0_s and fa <= s <= fb) else "extrap" for s in starts]
@@ -132,12 +159,16 @@ def build(target, win, ctx):
                   "moon_closest_utc": iso(t[k]),
                   "hpop_vs_nbody_km": {"max": round(float(vs_nb.max()), 1), "at_window_ends": [round(float(vs_nb[0]), 1),
                                                                                               round(float(vs_nb[-1]), 1)]}}
+    if force:
+        validation["hpop_srp"] = {"cr": force["cr"], "amr_m2_kg": force["amr"]}
     stale = abs(age) > FIT_DAYS
-    caveat = (f"{'stale: ' if stale else ''}HPOP propagation of the state vector of {epoch[:16]}Z ({path.name}), "
+    srp = f" with radiation pressure (AMR {force['amr']:g} m²/kg, Cr {force['cr']:g})" if force else ""
+    caveat = (f"{'stale: ' if stale else ''}HPOP propagation{srp} of the state vector of {epoch[:16]}Z ({path.name}), "
               f"{abs(age):.0f} d {'before' if age >= 0 else 'after'} now; {moon.min():,.0f}-{moon.max():,.0f} km from "
               f"the Moon in the window" + ("; hpop used its analytic ephemeris, not DE440s" if eph == "builtin" else ""))
     prov = [nbody.raw(path, format="hpop paste text: m, m/s, Earth-centred ICRF, UTC epoch"),
-            nbody.raw(HPOP_DIR / "propagator.py", tool="hpop propagator.propagate (HPOPConfig defaults)")]
+            nbody.raw(HPOP_DIR / "propagator.py", tool="hpop propagator.propagate (HPOPConfig defaults"
+                      + (f"; cannonball SRP Cr {force['cr']:g}, AMR {force['amr']:g} m^2/kg)" if force else ")"))]
     return StateTable(cle_id=target["cid"], centre="earth", segments=segs, provenance=prov, validation=validation,
                       caveat=caveat)
 

@@ -3,7 +3,8 @@
 # Run it on the dev machine. On the server everything goes under BASE (default /Users/<user>/mickey), and every job
 # there runs with HOME=BASE (ops/server/env.sh):
 #   BASE/cislunar-eye                  this project: the files git tracks or would track, .git, work/cache (copied once;
-#                                      files the server already has are kept)
+#                                      files the server already has are kept). The catalog files the server's own runs
+#                                      regenerate (master list, extracted sources: GENERATED) go only while it lacks them.
 #   BASE/{neocpsat,highartsat,rocketdebris,lunarmission,hpop}   the read-only sibling inputs, mirrored from ../
 #   BASE/opt/billgray/src/*            Bill Gray's lunar, jpl_eph, sat_code, find_orb sources (setup.sh builds them)
 #   BASE/.find_orb  BASE/JPLDE/de440s.bsp  BASE/.claude/skills/space-track  BASE/.config/space-track/credentials.json
@@ -19,12 +20,14 @@
 #            the server's ops/server/local.env; "allow none" clears them, "allow" alone shows them); restarts it
 #   tles     mirror ~/tles again (after you edit tle_list.txt or add refits here; sync copies it only the first time)
 #   refresh  start ops/server/weekly.sh on the server now, in the background (log: work/logs/weekly-<date>.log)
-#   one CID[,CID]   mirror the sibling inputs (../neocpsat ...), then `ops/run.sh one T=CID` there: only these
-#            targets, in the server's last build window (log: work/logs/one-<date>.log; a code change needs `code`)
+#   one CID ...   the project (code, hand-kept inputs: manual.tsv, overrides.tsv, statevec/; never the server's
+#            generated catalog) and the sibling inputs, then `ops/run.sh one T=CID,...` there: only these targets, in
+#            the server's last build window; prints one line per target (log: work/logs/one-<date>.log).
+#            ops/refresh.sh CID ...: the same targets here first, then this.
 #   status   helper, crontab lines, last pipeline logs, make status
 #   ssh      a shell in the project with the server environment
 # Env: CLE_SERVER_BASE, CLE_BILLGRAY_SRC (~/Desktop/billgray), CLE_PORT (8765), CLE_WEEKLY (cron fields, "30 4 * * 1").
-# A deploy overwrites the server's catalog/ with this machine's copy; its next weekly run regenerates it.
+# A deploy sends this machine's hand-kept catalog inputs; the files the server regenerates (GENERATED) stay its own.
 
 # SSH_ASKPASS hook: ssh runs this script again with CLE_ASKPASS_FILE set; print the password line and stop
 if [ -n "${CLE_ASKPASS_FILE:-}" ]; then sed -n 's/^password:[[:space:]]*//p' "$CLE_ASKPASS_FILE" | tr -d '\r\n'; echo; exit 0; fi
@@ -52,13 +55,23 @@ ssh_() { ${ASKPASS[@]+"${ASKPASS[@]}"} ssh "${SSHOPT[@]}" "$@"; }
 rsync_() { ${ASKPASS[@]+"${ASKPASS[@]}"} rsync -a -e "ssh ${SSHOPT[*]}" "$@"; }
 on() { ssh_ "$SERVER" "$@"; }
 remote() { on "CLE_PORT=$PORT CLE_WEEKLY='$WEEKLY' /bin/bash $DEST/ops/server/$1"; }
+# catalog files the server's own runs regenerate (extract, sweep, catalog, neocp-live): sent only while it lacks them,
+# so a deploy never puts this machine's older extract over the server's newer one
+GENERATED='^catalog/(master_list[.](tsv|json)|TARGETS[.]md|sources/(billgray|neocpsat|neocpsat_spektr_rg_history|lunarmission|rocketdebris|spacetrack|horizons|horizons_all_spacecraft|neocp)[.]tsv)$'
+
+project() {                           # the project's files and .git; the generated catalog files only where missing
+  local files; files=$(cd "$ROOT" && git ls-files -co --exclude-standard)
+  (cd "$ROOT" && { printf '%s\n' "$files" | grep -Ev "$GENERATED" | tr '\n' '\0'; printf '.git\0'; } |
+    COPYFILE_DISABLE=1 tar --null -T - -czf -) | on "tar -xzf - -C '$DEST'"
+  printf '%s\n' "$files" | grep -E "$GENERATED" | (cd "$ROOT" && rsync_ --ignore-existing --files-from=- . "$SERVER:$DEST/")
+  rsync_ --delete "$ROOT/catalog/statevec/" "$SERVER:$DEST/catalog/statevec/"   # hand-kept: a state file removed here goes
+  echo "  project: $(printf '%s\n' "$files" | grep -cvE "$GENERATED") files + .git (the server's generated catalog kept)"
+}
 
 sync() {
   say "sync -> $SERVER:$BASE"
   on "mkdir -p '$DEST/work/cache' '$BASE/opt/billgray/src' '$BASE/JPLDE' '$BASE/.find_orb' '$BASE/.claude/skills' '$BASE/.config/space-track'"
-  (cd "$ROOT" && { git ls-files -co --exclude-standard -z; printf '.git\0'; } |
-    COPYFILE_DISABLE=1 tar --null -T - -czf -) | on "tar -xzf - -C '$DEST'"
-  echo "  project: $(cd "$ROOT" && git ls-files -co --exclude-standard | wc -l | tr -d ' ') files + .git"
+  project
   rsync_ --ignore-existing "$ROOT/work/cache/" "$SERVER:$DEST/work/cache/"
   echo "  work/cache ($(du -sh "$ROOT/work/cache" | cut -f1); existing server files kept)"
   siblings
@@ -119,8 +132,8 @@ case ${1:-all} in
   build)   build ;;
   one)     shift; cids=$(echo "$*" | tr ' ' ,)
            case $cids in ''|*[!a-z0-9,-]*) echo "deploy: one CID[,CID] (cids from catalog/master_list.tsv)" >&2; exit 2 ;; esac
-           say "one $cids"; siblings
-           on "/bin/bash -c '. $DEST/ops/server/env.sh && cd $DEST && ops/run.sh one T=$cids; rc=\$?; tail -6 work/logs/one-\$(date -u +%Y-%m-%d).log; exit \$rc'" ;;
+           say "one $cids -> $SERVER"; on "mkdir -p '$DEST'"; project; siblings
+           on "/bin/bash -c '. $DEST/ops/server/env.sh && cd $DEST && CLE_QUIET=1 ops/run.sh one T=$cids'" ;;
   helper)  remote "helper.sh restart" ;;
   cron)    remote "cron.sh install" ;;
   refresh) on "nohup /bin/bash $DEST/ops/server/weekly.sh >/dev/null 2>&1 < /dev/null &"

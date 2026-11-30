@@ -771,7 +771,9 @@ async function fixture() {
   assert.ok(sl.head.includes('flag') && sl.rows[0] === 'C46FX01' && sl.rows.length === 5, `shortlist: geo first, 5 rows: ${JSON.stringify(sl)}`);
   await page.keyboard.type('C46FX01'); await page.locator('#neocp-fetch').click();
   await page.waitForFunction(() => window.__cle.world.byId.get('req-C46FX01')?.track && document.querySelector('#neocp-requested .rq.drawn'), null, { timeout: 15000 });
-  await page.waitForFunction(() => /[?&]neocp=C46FX01(&|$)/.test(location.search), null, { timeout: 3000 });   // URL writes are throttled (500 ms)
+  // URL writes are throttled (500 ms, ui/url.js): the designation can be written before the track arrives and selects it,
+  // so wait for both (a loaded LAN server's weekly run caught the URL between the two writes on 2026-11-29)
+  await page.waitForFunction(() => /[?&]neocp=C46FX01(&|$)/.test(location.search) && /[?&]sel=req-C46FX01(&|$)/.test(location.search), null, { timeout: 3000 });
   await page.waitForTimeout(150); await settle(page);
   const nq = await ev(page, () => {
     const c = window.__cle, W = c.world, T = W.byId.get('req-C46FX01'), sit = document.querySelector('#situation [data-neocp]');

@@ -293,6 +293,45 @@ class HpopTest(unittest.TestCase):
         self.assertLess(v["hpop_vs_nbody_km"]["max"], 100)
         self.assertEqual(v["hpop_ephemeris"], "de440s.bsp")
 
+    def test_radiation_pressure_tags(self):
+        """<AMR> / <CR> switch on hpop's cannonball radiation pressure (Cr 1 by default); without them, gravity only."""
+        self.assertIsNone(hpop.read_force(ROOT / "catalog/statevec/DRO-A.txt"))
+        self.assertEqual(hpop.read_force(ROOT / "tests/fixtures/statevec/2013-070B.txt"), {"amr": 0.0091377, "cr": 1.0})
+        base = (ROOT / "catalog/statevec/DRO-A.txt").read_text()
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "x.txt"
+            for extra, want in (("<AMR>0.02</AMR><CR>1.3</CR>", {"amr": 0.02, "cr": 1.3}), ("<CR>1.3</CR>", None), ("<AMR>5</AMR>", None)):
+                f.write_text(base + extra)
+                if want:
+                    self.assertEqual(hpop.read_force(f), want)
+                else:
+                    with self.assertRaises(ValueError):
+                        hpop.read_force(f)
+        c = hpop.config({"amr": 0.0091377, "cr": 1.0})
+        self.assertEqual((c.srp, c.cr, c.area_mass_ratio), (True, 1.0, 0.0091377))
+        self.assertFalse(hpop.config(None).srp)
+
+    def test_change3_stage_follows_its_find_orb_fit(self):
+        """2013-070B: the Nov 29.0 TT state of ../Change3's Find_Orb fit (free AMR), propagated with the same radiation
+        pressure, stays within 15 km of that fit's own ephemeris 15 d before and 14 d after; gravity only it is > 25 km off."""
+        path = ROOT / "tests/fixtures/statevec/2013-070B.txt"           # the ../Change3 state of 2026-11-30
+        te, epoch, rv = hpop.read_state(path)
+        ref = {parse_iso("2026-11-13T23:58:50Z") + .816: [74527.4661537, 19790.4088013, 99100.1313261],      # Nov 14.0 TT
+               parse_iso("2026-12-12T23:58:50Z") + .816: [375287.2149094, -69900.9706540, -164462.6359954]}  # Dec 13.0 TT
+        t = np.array(sorted(ref))                           # ../Change3/tle/13070b26_ephem.txt: geocentric J2000, km
+        off = {}
+        for name, force in (("srp", hpop.read_force(path)), ("grav", None)):
+            traj = hpop.trajectory(CTX, epoch, te, rv, t[0], t[-1], hpop.config(force))
+            off[name] = np.linalg.norm(traj(t)[:, :3] - np.array([ref[x] for x in t]), axis=1)
+        self.assertLess(off["srp"].max(), 15, off)
+        self.assertGreater(off["grav"].max(), 25, off)
+        st = hpop.build({"cid": "change-3-cz-3b-y23-stage-3", "regime": "CISLUNAR_HEO",
+                         "primary_ephem": "statevec:tests/fixtures/statevec/2013-070B.txt[2026-11-28..2026-11-28]"},
+                        window("2026-11-29T00:00:00Z"), CTX)
+        self.assertEqual(st.validation["hpop_srp"], {"cr": 1.0, "amr_m2_kg": 0.0091377})
+        self.assertIn("with radiation pressure (AMR 0.0091377", st.caveat)
+        self.assertIn("cannonball SRP", st.provenance[1]["tool"])
+
     def test_dro_b_extrapolated_after_30_days(self):
         st = hpop.build(self.row("dro-b", "DRO-B.txt", "2026-10-12"), self.W, CTX)
         self.assertEqual([(s.quality, s.join_before) for s in st.segments], [("fit", "start"), ("extrap", "continuous")])
