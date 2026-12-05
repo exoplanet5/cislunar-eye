@@ -119,11 +119,11 @@ test:
 	$(PY) -I -m unittest discover -s tests -p 'test_*.py'
 	test ! -f package.json || npm test
 
-fixture:                              # the browser tests' fixture page = npm run fixture + build:fixture (ops/server/setup.sh: once)
+fixture:                              # the browser tests' fixture page = npm run fixture + build:fixture (≈ 4 s; test-browser runs it first)
 	CLE_NOW=2026-10-21T13:00:00Z $(PY) -I tests/fixtures/make_fixture.py
 	$(NODE) scripts/build_site.mjs --data build/fixture/data --out build/fixture/index.html
 
-test-browser:                         # fixture page + dist/index.html from file://; screenshots -> build/screens/
+test-browser: fixture                 # fixture page (rebuilt from this web/ code: a stale one tested old code on the server) + dist/index.html from file://; screenshots -> build/screens/
 	$(NOW)
 	$(NODE) tests/browser.mjs --dist
 
