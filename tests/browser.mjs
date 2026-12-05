@@ -375,7 +375,7 @@ async function fixture() {
       sources: [...new Set(w.targets.map(T => T.source))], groups: [...new Set(w.targets.map(T => T.group))], natural: w.targets.filter(T => T.cat.obj_type === 'natural' || 'natural' in T.cat).length,
       legacy: ['neocpBuilt', 'neocpSnapshot', 'refreshNeocp'].filter(k => k in c), loaded: [...document.scripts].map(x => x.src).filter(Boolean).map(x => x.split('/').pop()),
       listed: document.querySelector('[data-id="fx-listed"]')?.textContent, listedTitle: document.querySelector('[data-id="fx-listed"]')?.title,
-      tier2Row: !!document.querySelector('[data-id="fx-stale-rb"]'), banner: document.getElementById('banner').textContent };
+      tier2Row: !!document.querySelector('[data-id="fx-stale-rb"]'), fold2: [...document.querySelectorAll('#target-list .more.t2')].map(b => b.textContent), banner: document.getElementById('banner').textContent };
   });
   assert.equal(info.n, 10); assert.equal(info.tracks, 9); assert.deepEqual(info.missing, []);
   assert.equal(info.frame, 'se'); assert.equal(info.t, Date.parse(NOW)); assert.equal(info.live, false);
@@ -386,7 +386,7 @@ async function fixture() {
   assert.deepEqual(info.legacy, [], 'the neocp.js snapshot hooks are gone');
   assert.ok(!info.loaded.some(x => /neocp/.test(x)) && !existsSync(path.join(work, 'data/neocp.js')), `no neocp.js: ${info.loaded}`);
   assert.match(info.listed, /listed, not drawn/); assert.match(info.listedTitle, /no public ephemeris/);
-  assert.equal(info.tier2Row, true, 'tier-2 rows are listed even when hidden');
+  assert.ok(!info.tier2Row && info.fold2.includes('+ 1 Tier 2 · list'), `tier-2 rows fold behind "+ n Tier 2 · list" while the chip is off: ${JSON.stringify(info.fold2)}`);
   assert.ok(info.labels.length <= 40 + 4 && info.labels.includes('Earth') && info.labels.includes('Moon'), info.labels.join(','));
   ok('fixture loaded', `${info.n} targets, ${info.tracks} tracks, visible ${info.visible.length}, ${info.labels.length} labels, 9827 stars; no natural, NEOCP live/archive or neocp.js`);
 
@@ -432,17 +432,17 @@ async function fixture() {
   ok('credit', `"${cr.text}" ${cr.size} px, ${(cr.top - cr.cBottom).toFixed(0)} px below the canvas, ${(cr.cRight - cr.right).toFixed(0)} px from its right edge`);
   assert.deepEqual(await smallText(page), [], 'text below 10 px at 1440×900');
 
-  // Opening view (V1): the Earth–Moon framing with SE-L1/L2 as edge chevrons; the EM glyphs stay hidden outside the EM
+  // Opening view (V1): the Earth–Moon framing, no SE-L1/L2 edge chevrons (user 2026-12-05); the EM glyphs stay hidden outside the EM
   // frame (V5, decision 4); Earth under 8 px gets an ink ring 3 px outside its limb; future dashes ≥ 8 px on screen at
   // every visible marker (C1).
   let v = await view(page);
   if (feature('V1 opening view', v.earthPx > 4, `Earth ${v.earthPx.toFixed(2)} px: still the L1–L2 framing`)) {
-    assert.ok(v.chevrons.includes('SE-L1') && v.chevrons.includes('SE-L2'), `SE-L1/L2 edge chevrons: ${v.chevrons.join(',') || 'none'}`);
+    assert.ok(!v.chevrons.some(id => /^SE-L/.test(id)), `no SE-L1/L2 edge chevrons: ${v.chevrons.join(',') || 'none'}`);
     assert.ok(v.moonPx > 150 && v.em.every(a => a === 0) && v.se.every(a => a > .5), `Moon ${v.moonPx.toFixed(0)} px out, EM glyph alpha ${v.em} (hidden), SE ${v.se}`);
     assert.ok(v.labels.includes('Earth') && v.labels.includes('Moon'), v.labels.join(','));
     const ring = await ev(page, () => { const c = window.__cle, i = c.world.targets.length, st = c.markers.style; return { size: st[i * 4], hollow: st[i * 4 + 2], alpha: st[i * 4 + 3], px: c.state.earthPx, color: c.markers.color.slice(i * 3, i * 3 + 3).join() }; });
     assert.ok(Math.abs(ring.size - (2 * ring.px + 6)) < 1e-3 && ring.hollow === 1 && Math.abs(ring.alpha - .8) < 1e-6, `Earth ring ${JSON.stringify(ring)}`);
-    ok('opening view', `Earth ${v.earthPx.toFixed(1)} px with a ${ring.size.toFixed(1)} px ring, Moon ${v.moonPx.toFixed(0)} px out, EM glyphs hidden, camera ${v.d.toFixed(1)} R⊕ (em preset ${v.fitEm.toFixed(1)}), chevrons ${v.chevrons.join(', ')}`);
+    ok('opening view', `Earth ${v.earthPx.toFixed(1)} px with a ${ring.size.toFixed(1)} px ring, Moon ${v.moonPx.toFixed(0)} px out, EM glyphs hidden, camera ${v.d.toFixed(1)} R⊕ (em preset ${v.fitEm.toFixed(1)}), chevrons ${v.chevrons.join(', ') || 'none'}`);
   }
   await dashCheck(page, '', 5);
   await shot(page, 'fixture-open');
@@ -1124,6 +1124,28 @@ async function dist() {
   await listRead(page); await page.waitForTimeout(300);
   assert.deepEqual(page.net.log, ['mpc'], `dist requests at load: ${page.net.log}`);
 
+  // Tier-2 fold (user 2026-12-05): while the chip is off a group's tier-2 rows sit behind "+ n Tier 2 · list", which lists
+  // them off; "− Tier 2 · fold" folds them again; a group eye shows (and lists) a folded group and folds it when turned off
+  const f2 = await ev(page, () => {
+    const L = document.getElementById('target-list'), c = window.__cle, w = c.world, T2 = id => w.byId.get(id)?.tier === 2;
+    const rows = (f = () => true) => [...L.querySelectorAll('.row-target')].filter(r => T2(r.dataset.id) && f(w.byId.get(r.dataset.id))).length;
+    const btns = () => [...L.querySelectorAll('.more.t2')], head = g => [...L.querySelectorAll('.group-head')].find(h => h.dataset.group === g);
+    const on2 = () => w.targets.filter(T => T.tier === 2 && c.isVisible(T)).length;
+    const before = { rows: rows(), btns: btns().map(b => b.textContent) };
+    btns().find(b => /^Cislunar HEO/.test(b.closest('.grp').firstElementChild.dataset.group)).click();
+    const opened = { rows: rows(), on: on2(), btns: btns().map(b => b.textContent) };
+    btns().find(b => /fold/.test(b.textContent)).click();
+    const folded = rows();
+    head('Sun–Earth L1').querySelector('.eye').click();
+    const l1 = { rows: rows(T => T.regime.key === 'SE_L1'), on: w.targets.filter(T => T.regime.key === 'SE_L1' && c.isVisible(T)).length };
+    head('Sun–Earth L1').querySelector('.eye').click();
+    return { before, opened, folded, l1, after: { rows: rows(), on: on2() } };
+  });
+  assert.ok(f2.before.rows === 0 && f2.before.btns.length >= 2 && f2.before.btns.every(t => /^\+ \d+ Tier 2 · list$/.test(t)), `tier-2 rows folded at load: ${JSON.stringify(f2.before)}`);
+  assert.ok(f2.opened.rows >= 30 && f2.opened.on === 0 && f2.opened.btns.includes('− Tier 2 · fold') && f2.folded === 0, `"+ n Tier 2 · list" lists them off, fold folds: ${JSON.stringify(f2)}`);
+  assert.ok(f2.l1.rows === 8 && f2.l1.on === 8 && f2.after.rows === 0 && f2.after.on === 0, `the SE-L1 group eye shows and folds its tier-2 rows: ${JSON.stringify(f2)}`);
+  ok('tier-2 fold', `${f2.before.btns.join(', ')}; Cislunar HEO lists ${f2.opened.rows} rows off, folds again; the SE-L1 eye shows ${f2.l1.on} and folds them`);
+
   // Sticky group heads: the list rests on whole rows, so no row is left half under a stuck head (the previous group's last
   // row peeking out beneath it), wherever a wheel, a scrollTop or a selection leaves the list, its end included.
   const lb = await page.locator('#target-list').boundingBox();
@@ -1163,10 +1185,8 @@ async function dist() {
   let v = await view(page);
   if (feature('V1 opening view (dist)', v.earthPx > 4, `Earth ${v.earthPx.toFixed(2)} px`)) {
     const mo = await moonOrbitWidth(page);                                  // the real build's epoch: any lunar phase
-    assert.ok(v.chevrons.includes('SE-L1') && v.chevrons.includes('SE-L2') && mo.frac > .45 && v.em.every(a => a === 0), JSON.stringify({ chevrons: v.chevrons, moonPx: v.moonPx, orbit: mo, em: v.em }));
-    // L-point chevrons: the count of shown targets of that regime off screen and the range in Mkm (LD only below 1 Mkm)
-    const ct = await ev(page, () => Object.fromEntries([...document.querySelectorAll('.edge-marker')].filter(e => !e.hidden).map(e => [e.dataset.id, e.textContent])));
-    assert.ok(/^SE-L1 · [1-9]\d* · 1\.\d\d Mkm$/.test(ct['SE-L1']) && /^SE-L2 · [1-9]\d* · 1\.\d\d Mkm$/.test(ct['SE-L2']), JSON.stringify(ct));
+    // no SE-L1/L2 edge chevrons (user 2026-12-05)
+    assert.ok(!v.chevrons.some(id => /^SE-L/.test(id)) && mo.frac > .45 && v.em.every(a => a === 0), JSON.stringify({ chevrons: v.chevrons, moonPx: v.moonPx, orbit: mo, em: v.em }));
     // the Moon trail closes over one synodic month around the orbit the view is framed on (7 d ≈ 90° before)
     const ms = await moonTrailSpan(page);
     assert.ok(ms.span >= 300, `Moon trail spans ${ms.span.toFixed(0)}° (${ms.past} d back, ${ms.future} d ahead)`);
@@ -1176,9 +1196,9 @@ async function dist() {
     // the short mouse hint between 981 and 1600 px
     const hint = await ev(page, () => ({ long: getComputedStyle(document.querySelector('.hint-long')).display, short: getComputedStyle(document.querySelector('.hint-short')).display, text: document.querySelector('.hint-short').textContent }));
     assert.ok(hint.long === 'none' && hint.short !== 'none', JSON.stringify(hint));
-    ok('dist opening view', `Earth ${v.earthPx.toFixed(1)} px, Moon ${v.moonPx.toFixed(0)} px out, lunar orbit ${mo.px.toFixed(0)} px wide (${(mo.frac * 100).toFixed(0)} % of the scene; trail ${ms.span.toFixed(0)}°), ${v.labels.length} labels, EM glyphs hidden, chevrons "${ct['SE-L1']}", "${ct['SE-L2']}"; beads ${bd.shown}/${bd.total} in their trail windows, ${Object.keys(bd.out).length} targets with beads on screen; hint "${hint.text}"`);
+    ok('dist opening view', `Earth ${v.earthPx.toFixed(1)} px, Moon ${v.moonPx.toFixed(0)} px out, lunar orbit ${mo.px.toFixed(0)} px wide (${(mo.frac * 100).toFixed(0)} % of the scene; trail ${ms.span.toFixed(0)}°), ${v.labels.length} labels, EM glyphs hidden, chevrons ${v.chevrons.join(', ') || 'none'}; beads ${bd.shown}/${bd.total} in their trail windows, ${Object.keys(bd.out).length} targets with beads on screen; hint "${hint.text}"`);
   }
-  await dashCheck(page, ' (dist)', 20);
+  await dashCheck(page, ' (dist)', 12);                  // tier 1 is 25 targets since 2026-12-05 (15 dashed on screen)
   let cc = await chevronClash(page);
   assert.deepEqual(cc.clash, [], `edge chevrons overlap at the opening view: ${cc.clash}`);
   assert.deepEqual(await chevronsOverMarkers(page), [], 'edge chevrons over markers at the opening view');
@@ -1231,12 +1251,12 @@ async function dist() {
 
   // Hover a HEO target in the Earth–Moon preset (V2): tooltip, hover ring, trail emphasis through the pointer
   await ev(page, () => { const c = window.__cle; c.select(null); c.setFrame('se'); c.focusOn('earth'); c.preset('em'); }); await settle(page);
-  // Vela 5A, or another visible cislunar HEO target, with no other marker within 16 px (the pick radius is 12 px), so the
+  // INTEGRAL, or another visible cislunar HEO target, with no other marker within 16 px (the pick radius is 12 px), so the
   // pointer can only mean it at whatever epoch the real build has
   const heo = await ev(page, () => {
     const c = window.__cle, W = c.world, shown = W.targets.filter(T => c.isVisible(T) && T.screen);
     const clear = T => shown.every(U => U === T || Math.hypot(U.screen.x - T.screen.x, U.screen.y - T.screen.y) > 16);
-    const pool = [W.byId.get('vela-5a'), ...shown.filter(T => T.cat.regime === 'CISLUNAR_HEO')];
+    const pool = [W.byId.get('integral'), ...shown.filter(T => T.cat.regime === 'CISLUNAR_HEO')];
     return pool.find(T => T && c.isVisible(T) && T.screen && clear(T))?.id || null;
   });
   assert.ok(heo, 'a cislunar HEO target on screen, clear of other markers');
@@ -1275,7 +1295,9 @@ async function dist() {
       .map(T => [T.label, Math.hypot(T.state[0] - L[0], T.state[1] - L[1], T.state[2] - L[2])]) }; });
   assert.equal(l2.focus, 'SE-L2');
   cc = await chevronClash(page);
-  assert.ok(cc.chevrons.includes('earth') && cc.chevrons.includes('moon') && !cc.clash.length, `SE-L2 view chevrons ${cc.chevrons}, overlaps ${cc.clash}`);
+  assert.ok(cc.chevrons.includes('earth') && cc.chevrons.includes('moon') && !cc.chevrons.includes('SE-L1') && !cc.clash.length, `SE-L2 view chevrons ${cc.chevrons}, overlaps ${cc.clash}`);
+  const l2t = await ev(page, () => Object.fromEntries([...document.querySelectorAll('.edge-marker')].filter(e => !e.hidden).map(e => [e.dataset.id, e.textContent])));
+  assert.ok(l2t.earth === 'Earth' && l2t.moon === 'Moon', `Earth and Moon chevrons carry no range: ${JSON.stringify(l2t)}`);
   assert.deepEqual(await chevronsOverMarkers(page), [], 'edge chevrons over markers in the SE-L2 view');
   ok('focus SE-L2', l2.near.map(([id, d]) => `${id} ${(d / 1e3).toFixed(0)}e3 km`).join(', '));
   await shot(page, 'dist-focus-se-l2');
@@ -1287,8 +1309,8 @@ async function dist() {
   ok('DRO-A in EM rotating', `${dro.count} trail vertices, ≤ ${(dro.max / 1e3).toFixed(0)}e3 km of the Moon`);
   await shot(page, 'dist-focus-dro-a-em');
 
-  // Vela 5A selected and followed (V7): the HEO focus distance keeps Earth on screen for 2 d of playback
-  await ev(page, () => { const c = window.__cle; c.setFrame('se'); c.select('vela-5a'); c.focusOn('vela-5a'); }); await settle(page);
+  // INTEGRAL selected and followed (V7): the HEO focus distance keeps Earth on screen for 2 d of playback
+  await ev(page, () => { const c = window.__cle; c.setFrame('se'); c.select('integral'); c.focusOn('integral'); }); await settle(page);
   const v7 = await ev(page, t0 => {
     const c = window.__cle, out = [];
     for (let h = 0; h <= 48; h += 3) {
@@ -1300,11 +1322,11 @@ async function dist() {
     return { d: c.camera.position.length(), out };
   }, Date.parse(NOW));
   const off = v7.out.filter(([, x, y]) => Math.abs(x) > .95 || Math.abs(y) > .95);
-  assert.deepEqual(off, [], `Earth leaves the view while following Vela 5A (camera ${v7.d.toFixed(1)} R⊕): ${JSON.stringify(off)}`);
+  assert.deepEqual(off, [], `Earth leaves the view while following INTEGRAL (camera ${v7.d.toFixed(1)} R⊕): ${JSON.stringify(off)}`);
   cc = await chevronClash(page);
-  assert.deepEqual(cc.clash, [], `edge chevrons overlap at the Vela 5A focus: ${cc.clash}`);
-  ok('follow Vela 5A (V7)', `camera ${v7.d.toFixed(1)} R⊕; Earth on screen at all ${v7.out.length} epochs over 48 h (|ndc| ≤ ${Math.max(...v7.out.flatMap(([, x, y]) => [Math.abs(x), Math.abs(y)])).toFixed(2)})`);
-  await settle(page); await shot(page, 'dist-vela5a');
+  assert.deepEqual(cc.clash, [], `edge chevrons overlap at the INTEGRAL focus: ${cc.clash}`);
+  ok('follow INTEGRAL (V7)', `camera ${v7.d.toFixed(1)} R⊕; Earth on screen at all ${v7.out.length} epochs over 48 h (|ndc| ≤ ${Math.max(...v7.out.flatMap(([, x, y]) => [Math.abs(x), Math.abs(y)])).toFixed(2)})`);
+  await settle(page); await shot(page, 'dist-integral');
   await page.keyboard.press('?'); await settle(page);
   assert.ok(await shown(page, '#help'), '#help shown after ?');
   const hc = await ev(page, () => ({ n: document.querySelectorAll('#help-colours .swatch').length, text: document.getElementById('help-colours').textContent, mouse: getComputedStyle(document.querySelector('.mouse-hint')).display, touch: getComputedStyle(document.querySelector('.touch-hint')).display }));
@@ -1358,13 +1380,16 @@ async function dist() {
   const ph = await ev(phone, () => ({ sw: document.documentElement.scrollWidth, canvas: document.querySelector('#scene canvas').getBoundingClientRect().width, earthPx: window.__cle.state.earthPx, labels: window.__cle.labelsShown().length }));
   assert.ok(ph.sw <= 390 && ph.canvas >= 380, JSON.stringify(ph));
   ok('dist phone layout', JSON.stringify(ph));
-  const pr = await ev(phone, () => [...document.querySelectorAll('.edge-marker')].filter(e => !e.hidden).map(e => [e.dataset.id, e.classList.contains('right'), getComputedStyle(e).display]));
-  assert.ok(pr.some(([, right]) => right) && pr.every(([, , d]) => d !== 'none'), `phone edge chevrons ${JSON.stringify(pr)}`);
-  ok('dist phone chevrons', pr.map(([id, r]) => `${id}${r ? ' (right)' : ''}`).join(', '));
   assert.deepEqual(await labelsOverMarkers(phone), [], 'labels over other markers on the phone');
   assert.deepEqual((await chevronClash(phone)).clash, [], 'edge chevrons overlap on the phone');
   assert.deepEqual(await chevronsOverMarkers(phone), [], 'edge chevrons over markers on the phone');
   await shot(phone, 'dist-phone');
+  // The SE-L1 view puts Earth and the Moon off the right edge: right-hand chevrons, by name only, laid out on a phone
+  await ev(phone, () => window.__cle.preset('l1')); await settle(phone);
+  const pr = await ev(phone, () => [...document.querySelectorAll('.edge-marker')].filter(e => !e.hidden).map(e => [e.dataset.id, e.classList.contains('right'), getComputedStyle(e).display, e.textContent]));
+  assert.ok(pr.some(([, right]) => right) && pr.every(([, , d]) => d !== 'none') && !pr.some(([id]) => /^SE-L/.test(id)), `phone edge chevrons ${JSON.stringify(pr)}`);
+  assert.deepEqual((await chevronClash(phone)).clash, [], 'edge chevrons overlap on the phone (SE-L1 view)');
+  ok('dist phone chevrons', pr.map(([id, r, , t]) => `"${t}"${r ? ' (right)' : ''}`).join(', '));
   // EM frame on the phone: the SE-L2 chevron sat on Euclid and caught its taps; L1–L2 preset: the Sun glyph sat on SE-L1
   await ev(phone, () => { const c = window.__cle; c.setFrame('em'); c.preset('em'); }); await settle(phone);
   const pem = await chevronsOverMarkers(phone), tap = await ev(phone, () => { const c = window.__cle, r = document.getElementById('scene').getBoundingClientRect();

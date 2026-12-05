@@ -6,12 +6,6 @@ ibex	tier	1	user 2026-10-21: show on latest orbit
 ibex	caveat	latest orbit = Bill Gray TLE fit ending 2026-01-01, integrated forward (IBEX can manoeuvre)	user 2026-10-21
 capstone	tier	1	user 2026-10-21: show on latest orbit
 capstone	caveat	latest orbit = neocpsat find_orb fit of 2026-09-12 (Horizons SPK ended 2026-08-14); derelict, integrated forward	user 2026-10-21
-queqiao-1	tier	1	user 2026-10-21: list, not drawn
-queqiao-2	tier	1	user 2026-10-21: list, not drawn
-tiandu-2	tier	1	user 2026-10-21: list, not drawn
-queqiao-1	caveat	no public ephemeris (EM-L2 halo since 2018); listed, not drawn	user 2026-10-21
-queqiao-2	caveat	no public ephemeris (lunar ELFO, 24 h); listed, not drawn	user 2026-10-21
-tiandu-2	caveat	no public ephemeris; listed, not drawn	user 2026-10-21
 change-6-orbiter	caveat	manoeuvres; each find_orb fit is coherent for about two weeks	neocpsat catalog notes
 tiandu-1	caveat	manoeuvres; each find_orb fit is coherent for about two weeks	neocpsat catalog notes
 spektr-rg	caveat	station-keeps; the latest fit drifts after the next burn	neocpsat catalog notes
@@ -25,3 +19,36 @@ dro-a	regime	EM_DRO	state vector of 2026-10-25 (catalog/statevec/DRO-A.txt) prop
 dro-b	regime	EM_DRO	state vector of 2026-10-12 (catalog/statevec/DRO-B.txt) propagated with HPOP: retrograde loop 61,900-90,200 km from the Moon, so back in a DRO after its 2025 resonant-orbit excursion
 spektr-r	ephem_skip	horizons	user 2026-11-21: orbit from the ../neocpsat catalog fit; Horizons -557 is TLE-based, ends 2026-11-04, plane has turned
 change-3-cz-3b-y23-stage-3	ephem_skip	bgtle,horizons	user 2026-11-30: orbit from the ../neocpsat combined page (refitted with its batch_fits.json options), as Spektr-R; the user maintains ../neocpsat. Skips Bill Gray's 13070b26.tle (from the ../Change3 fit) and Horizons -139459 (TLE-based, 2021)
+imp-8	ephem_skip	spacetrack_gp	user 2026-12-05: orbit from the ../neocpsat combined page (IMP-8_combined.html, refitted with its batch_fits.json options), not the Space-Track GP
+ace	tier	2	user 2026-12-05: L1 fleet off by default
+aditya-l1	tier	2	user 2026-12-05: L1 fleet off by default
+carruthers-geocorona-observatory	tier	2	user 2026-12-05: L1 fleet off by default
+dscovr	tier	2	user 2026-12-05: L1 fleet off by default
+imap	tier	2	user 2026-12-05: L1 fleet off by default
+soho	tier	2	user 2026-12-05: L1 fleet off by default
+solar-1	tier	2	user 2026-12-05: L1 fleet off by default
+wind	tier	2	user 2026-12-05: L1 fleet off by default
+vela-1a	tier	2	user 2026-12-05: Vela fleet off by default
+vela-1b	tier	2	user 2026-12-05: Vela fleet off by default
+vela-2a	tier	2	user 2026-12-05: Vela fleet off by default
+vela-2b	tier	2	user 2026-12-05: Vela fleet off by default
+vela-3a	tier	2	user 2026-12-05: Vela fleet off by default
+vela-3b	tier	2	user 2026-12-05: Vela fleet off by default
+vela-4a	tier	2	user 2026-12-05: Vela fleet off by default
+ops-6679	tier	2	user 2026-12-05: Vela fleet off by default
+vela-5a	tier	2	user 2026-12-05: Vela fleet off by default
+vela-5b	tier	2	user 2026-12-05: Vela fleet off by default
+solrad-11a	tier	2	user 2026-12-05: SOLRAD 11 off by default
+solrad-11a-b-pkm	tier	2	user 2026-12-05: SOLRAD 11 off by default
+solrad-11-debris	tier	2	user 2026-12-05: SOLRAD 11 off by default
+mms-1	tier	2	user 2026-12-05: MMS fleet off by default
+mms-2	tier	2	user 2026-12-05: MMS fleet off by default
+mms-3	tier	2	user 2026-12-05: MMS fleet off by default
+mms-4	tier	2	user 2026-12-05: MMS fleet off by default
+geotail	tier	2	user 2026-12-05: Geotail off by default
+prognoz-6-blok-so-l-stage	tier	2	user 2026-12-05: Prognoz-6 R/B off by default
+chandra-x-ray-observatory	tier	2	user 2026-12-05: Chandra off by default
+astron	tier	2	user 2026-12-05: Astron and its R/B off by default
+astron-proton-blok-dm-stage	tier	2	user 2026-12-05: Astron and its R/B off by default
+chandrayaan-3-propulsion-module	tier	3	user 2026-12-05: left cislunar space; the extrapolation of the 2026-08-11 fit is 136-170 Mkm from Earth in the 2026-11-21 window, beyond 0.05 AU, no return
+chimera-geo-1	tier	3	user 2026-12-05: left cislunar space; the extrapolation of the TLE fit ending 2025-12-31 is 74-76 Mkm from Earth in the 2026-11-21 window, beyond 0.05 AU, no return

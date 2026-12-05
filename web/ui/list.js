@@ -1,6 +1,9 @@
 // Target list (ARCHITECTURE §10, design §3.2): catalog targets by catalog group (requested NEOCP objects live in the
 // NEOCP dock), tier chips and search, per-row and per-group visibility, marker glyphs in the family colour, sticky group
-// heads counting shown / all, "+ n Tier 3 · show" for rows a chip hides, live range / source / quality refreshed in place.
+// heads counting shown / all, live range / source / quality refreshed in place. While the Tier 2 chip is off, a group's
+// tier-2 rows fold behind "+ n Tier 2 · list" (it lists them, off, for picking one by one; "− Tier 2 · fold" folds them
+// again; kept in localStorage); rows that are shown, selected or toggled by hand stay listed. "+ n Tier 3 · show" turns
+// the Tier 3 chip on.
 // Keyboard: the list is one tab stop (roving tabindex over rows and group heads); ↑ ↓ Home End move, Enter selects a row
 // (on the selected row: flies there) or folds a group, Space shows or hides the row or the group. A mouse click selects
 // without focusing the row (the page's Space still plays). Each option carries its whole state as its aria-label (the
@@ -8,7 +11,7 @@
 import { escapeHtml, rangeText, badgeOf, durationText, glyphClass, groupShort, SOURCE_LABEL } from './format.js';
 import { dataAge, isStale, notes } from './readout.js';
 
-const ITEM = '.row-target, .gtog, .more', STORE_KEY = 'cle.collapsed', SHORT_Q = { extrap: 'extr' };
+const ITEM = '.row-target, .gtog, .more', STORE_KEY = 'cle.collapsed', OPEN2_KEY = 'cle.tier2open', SHORT_Q = { extrap: 'extr' };
 const listable = T => T.source !== 'request' && !T.removed;
 const shown = T => T.visible && T.has;                                // drawn at this epoch, as Situation counts it
 // Writes only on change: refresh() runs twice a second over every row.
@@ -25,6 +28,7 @@ export class TargetList {
   constructor(el, world, app) {
     this.el = el; this.w = world; this.app = app; this.query = ''; this.rows = new Map(); this.heads = new Map(); this.cursor = null; this.followed = null;
     try { this.collapsed = new Set(JSON.parse(app.store?.getItem(STORE_KEY) || '[]')); } catch { this.collapsed = new Set(); }
+    try { this.open2 = new Set(JSON.parse(app.store?.getItem(OPEN2_KEY) || '[]')); } catch { this.open2 = new Set(); }
     el.setAttribute('role', 'listbox'); if (!el.hasAttribute('aria-label')) el.setAttribute('aria-label', 'Targets');
     el.addEventListener('click', e => this.click(e));
     el.addEventListener('keydown', e => this.key(e));
@@ -57,7 +61,7 @@ export class TargetList {
   listed(T) {
     if (!listable(T)) return false;
     if (this.query) return searchText(T).includes(this.query);
-    return T.tier <= 2 || this.app.chipOn(T) || T.visible;
+    return T.tier === 1 || this.app.chipOn(T) || T.visible || T.userSet || T.id === this.app.selected || (T.tier === 2 && this.open2.has(T.group));
   }
 
   groupVisible(g) { return this.w.targets.some(T => T.group === g && listable(T) && T.visible); }
@@ -74,12 +78,16 @@ export class TargetList {
     const rank = ([g, list]) => w.groupOrder.get(g) ?? 100 + list.reduce((m, T) => Math.min(m, T.regime.order), 99);
     const html = [];
     for (const [g, all] of [...groups].sort((a, b) => rank(a) - rank(b) || a[0].localeCompare(b[0]))) {
-      const list = all.filter(T => this.listed(T)), open = !!this.query || !this.collapsed.has(g), hidden = this.query ? 0 : all.length - list.length;
+      const list = all.filter(T => this.listed(T)), open = !!this.query || !this.collapsed.has(g);
+      const h2 = this.query ? 0 : all.filter(T => T.tier === 2 && !this.listed(T)).length, h3 = this.query ? 0 : all.filter(T => T.tier >= 3 && !this.listed(T)).length;
+      // the fold control while this group's tier-2 rows are listed by "+ n Tier 2 · list" (the chip off, some of them off)
+      const fold2 = !this.query && !this.app.chipOn({ tier: 2 }) && this.open2.has(g) && all.some(T => T.tier === 2 && !T.visible);
       if (this.query && !list.length) continue;
       list.sort((a, b) => a.tier - b.tier || a.regime.order - b.regime.order || (a.label > b.label ? 1 : -1));
       html.push(`<div class="grp" role="group" aria-label="${escapeHtml(g)}">${this.head(g, all, open)}`,
         ...(open ? list.map(T => this.row(T)) : []),
-        open && hidden ? `<button type="button" class="more" tabindex="-1">+ ${hidden} Tier 3 · show</button>` : '', '</div>');
+        open && (h2 || fold2) ? `<button type="button" class="more t2" tabindex="-1" aria-expanded="${!h2}" title="${h2 ? 'list this group\'s tier-2 rows (off by default) to pick them one by one; the Tier 2 chip shows them all' : 'fold the tier-2 rows that are off'}">${h2 ? `+ ${h2} Tier 2 · list` : '− Tier 2 · fold'}</button>` : '',
+        open && h3 ? `<button type="button" class="more t3" tabindex="-1">+ ${h3} Tier 3 · show</button>` : '', '</div>');
     }
     el.innerHTML = html.join('') || `<p class="empty">No targets match “${escapeHtml(this.query)}”.</p>`;
     this.rows.clear(); this.heads.clear();
@@ -133,6 +141,8 @@ export class TargetList {
   // In place (no rebuild, so keyboard focus and scroll survive): visibility, selection, glyph, range, badges, group counts.
   refresh(t) {
     const sel = this.app.selected;
+    // a row that became listed since the last render (shown by a group eye, the URL or the Inspector, or selected): render
+    if (!this.query && this.w.targets.some(T => !this.rows.has(T.id) && !this.collapsed.has(T.group) && this.listed(T))) { this.render(); return; }
     for (const [id, row] of this.rows) {
       const T = this.w.byId.get(id), eye = row.firstElementChild, seg = T.seg, stale = isStale(T, t), q = seg?.quality || '';
       row.classList.toggle('off', !T.visible); row.classList.toggle('selected', id === sel); attr(row, 'aria-selected', id === sel);
@@ -167,7 +177,8 @@ export class TargetList {
 
   click(e) {
     const { app, w } = this, btn = e.target.closest('button'), row = e.target.closest('.row-target'), head = e.target.closest('.group-head');
-    if (btn?.classList.contains('more')) app.setChip('t3', true);
+    if (btn?.classList.contains('t2')) this.toggle2(btn.closest('.grp').firstElementChild.dataset.group);
+    else if (btn?.classList.contains('more')) app.setChip('t3', true);
     else if (row) {
       const id = row.dataset.id;
       if (btn?.classList.contains('eye')) app.setVisible(id, !w.byId.get(id).visible);
@@ -180,7 +191,11 @@ export class TargetList {
 
   fold(g) { this.collapsed.has(g) ? this.collapsed.delete(g) : this.collapsed.add(g); this.save(); this.render(); }
 
-  save() { try { this.app.store?.setItem(STORE_KEY, JSON.stringify([...this.collapsed])); } catch { /* storage full or denied */ } }
+  toggle2(g) { this.open2.has(g) ? this.open2.delete(g) : this.open2.add(g); this.save(); this.render(); }
+
+  save() {
+    try { this.app.store?.setItem(STORE_KEY, JSON.stringify([...this.collapsed])); this.app.store?.setItem(OPEN2_KEY, JSON.stringify([...this.open2])); } catch { /* storage full or denied */ }
+  }
 
   key(e) {
     const item = e.target.closest(ITEM);

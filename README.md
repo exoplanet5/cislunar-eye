@@ -55,7 +55,7 @@ a list click).
     the legend, credit, view title and banner sit outside it.
 - **Opening view:** the Earth–Moon system in the Sun–Earth rotating frame, seen 30° above the lunar orbit plane with the
   Sun on the left. The Moon's orbit spans about 60 % of the scene width and Earth is at least 5 px in radius (2.5 px on a
-  phone). SE-L1 and SE-L2 lie off screen and get edge chevrons with their range (click one to fly there). The old
+  phone). SE-L1 and SE-L2 lie off screen and get no edge chevron (the L1–L2, SE-L1 and SE-L2 views reach them). The old
   SE-L1–SE-L2 framing is the **L1–L2** preset.
 - **Frame:** Sun–Earth rotating by default. The Sun is fixed on −x, SE-L2 lies on +x, and screen-up is the ecliptic-like
   normal; each trail sample is rotated at its own epoch. ECI (ICRF) and Earth–Moon rotating (Moon on +x) are one click
@@ -70,7 +70,9 @@ a list click).
   labels (`SE-L2`); the tooltip gives the range and "nearly stationary in the Sun–Earth frame" or "co-moves with the
   Moon". The EM points appear only in the EM frame or zoomed to the Moon (the Moon, an EM point or an EM / lunar target
   focused); the SE-frame Earth–Moon opening view shows SE-L1/L2 only.
-- **Targets:** tier 1 is on by default; the Tier 2 chip adds the 22 tier-2 rows (a Tier 3 chip shows only when the
+- **Targets:** tier 1 (26 rows) is on by default; the Tier 2 chip adds the 47 tier-2 rows, among them the fleets set
+  off by default on 2026-12-05 (SE-L1, Vela, SOLRAD 11, MMS, Geotail, Prognoz-6 R/B, Chandra, Astron and its stage;
+  a group eye shows a whole group without the chip) (a Tier 3 chip shows only when the
   export carries tier-3 rows; it carries tiers 1–2). Toggling a chip restores each row's default. Colour shows the
   regime family; shape shows payload, rocket body or debris (markers 8.5 px; 10 hovered, 12 selected). A hollow marker
   means the position is not from a current ephemeris (extrapolated, or stale at 60 % alpha, §6.4); derelicts are dimmed
@@ -86,8 +88,8 @@ a list click).
   the Moon, the frame's L points, the selection) move to the least crowded side.
 - **Trail lengths** follow §9.4 except: cislunar HEO / HEO trails run half a period back (≤ 7 d) and a quarter ahead
   (≤ 1.5 d); while nothing is selected they idle at a quarter period back and 45 % alpha, and derelict trails at 70 %, so
-  the Earth-centred tangle of 31 HEO orbits reads. Pointing at a marker or a trail raises that orbit to full length and
-  alpha. In the EM frame the 30-day SE-L1/L2 and heliocentric trails are cut to 6 h back / 2.4 h ahead. A requested
+  the Earth-centred tangle of HEO orbits reads; heliocentric (flyby) trails idle at 45 % too, at full length. Pointing
+  at a marker or a trail raises that orbit to full length and alpha. In the EM frame the 30-day SE-L1/L2 and heliocentric trails are cut to 6 h back / 2.4 h ahead. A requested
   NEOCP object's trail runs from its first observation − 0.5 d to now and 1 d ahead. Selecting a target draws its whole
   window and dims every other trail to 30 %.
 - **Close focus:** the focused target's own trail and tracklets are re-anchored at its position (§9.2), so at 1–2 km range
@@ -105,8 +107,10 @@ a list click).
   now · ⌖ (fly there). Rows with no
   public ephemeris carry "listed, not drawn"; rows whose build failed carry "not drawn" with a short reason (the full
   error is in `build/validation_report.md`). The list is one tab stop: ↑ ↓ Home End move, Enter selects (on the selected
-  row it flies), Space shows or hides the row or the whole group. Requested NEOCP objects are listed in the lookup, not
-  here.
+  row it flies), Space shows or hides the row or the whole group. While the Tier 2 chip is off, a group's tier-2 rows
+  fold behind "+ n Tier 2 · list", which lists them (still off) to pick one by one; "− Tier 2 · fold" folds them again
+  (kept in localStorage `cle.tier2open`). Rows that are shown, selected or toggled by hand stay listed, and a group eye
+  shows a folded group's rows. Requested NEOCP objects are listed in the lookup, not here.
 - **Inspector (right):** three tabs. **Target** (opens on a selection; ‹ › step through the visible targets): an
   identity card (⌖ Fly to, ◉ hide, × deselect; family, type, status, NORAD / COSPAR / Horizons / tier), the catalog
   caveat (⚠) and below it the build's own note (e.g. the extrapolation span); for a requested object a NEOCP REQUEST
@@ -132,9 +136,8 @@ a list click).
   unless selected, hovered or focused; selecting a target draws its whole window and every bead.
 - **Views:** Earth–Moon (opening), Earth, Moon, L1–L2, SE-L1, SE-L2. A preset turns the camera along a great circle and
   eases its distance over 1 s (instant with reduced motion). Double-click a marker or a Lagrange point to fly to it.
-  Edge chevrons give the range from the focus point to whatever is off screen: the selected target, Earth, the Moon,
-  SE-L1/L2 (with the number of shown targets of that regime off screen: "SE-L1 · 8 · 1.49 Mkm") and requested NEOCP
-  objects, on a dark scrim so trails running toward them do not hide the text, at least 8 px inside the scene edges and
+  Edge chevrons point to what is off screen: Earth and the Moon by name only (like the Sun indicator), the selected
+  target and requested NEOCP objects with the range from the focus point (SE-L1/L2 get none), on a dark scrim so trails running toward them do not hide the text, at least 8 px inside the scene edges and
   clear of every on-screen marker, glyph and body; click one to fly there. The Sun indicator moves to the edge when it
   would sit on the SE-L1 glyph (SE-L1 lies on the Sun line) and slides clear of markers there.
 - **Time dock** (below the scene): the transport (◀◀ reverse, ▶ Play, the rate 1× … 1 d/s with 1 h/s the default and
@@ -268,7 +271,7 @@ runs combine only when they pass the same `CLE_NOW`.
 |---|---|---|
 | `setup` | npm | `npm ci`, MMX import |
 | `extract` | no | `scripts/extract_all.py` → `catalog/sources/*.tsv` (skipped while the script does not exist) |
-| `sweep` | Horizons | `scripts/horizons_sweep.py --now $CLE_NOW --in-scope-only --max-age 7` re-probes the in-scope IDs once the audit table's sweep is more than 7 d old (`SWEEP_MAX_AGE_D`; `FORCE=1` re-probes now); non-fatal, nothing is written when Horizons is down (the daily runs it before `catalog`) |
+| `sweep` | Horizons | `scripts/horizons_sweep.py --now $CLE_NOW --in-scope-only --max-age 7` re-probes the in-scope IDs (and the spacecraft the last sweep could not resolve) once the audit table's sweep is more than 7 d old (`SWEEP_MAX_AGE_D`; `FORCE=1` re-probes now); non-fatal, nothing is written when Horizons is down (the daily runs it before `catalog`) |
 | `catalog` | no | `scripts/validate_source_tsv.py` over the merged sources, then `catalog/master_list.*` from `catalog/sources/*.tsv` + `catalog/overrides.tsv`, then `git diff --stat -- catalog/` |
 | `neocp-live` | MPC, Project Pluto | manual: `scripts/neocp_live.py` → `catalog/sources/neocp.tsv` (then `make catalog`); non-fatal; not part of `daily` |
 | `update-horizons` | Horizons | Horizons vectors: one 2-row solution probe per target per UTC day, then only the 10-day tiles and window-edge pieces the cache lacks (`work/cache/horizons_eph/`); a normal daily ≈ 50 requests / ≈ 2 min, a cold cache or a re-delivered solution ≈ 460 requests / ≈ 17 min |
@@ -352,7 +355,7 @@ only by an explicit `make install-launchd` (copy to `~/Library/LaunchAgents` + `
   5 find_orb, 1 Bill Gray TLE. Before the viewer exclusion the same list gave 102 listed and 93 drawn; the 20 rows that
   left are 5 natural objects, 8 NEOCP live and 7 NEOCP archive rows. Catalog tracklets: Falcon Heavy-013 S2 47
   (`targets-helio.js`), Tiandu-1 14 and Multijunk 11 (`targets-cislunar.js`), Spektr-RG 14 (`targets-se.js`).
-- **Not drawn:** Chang'e-6 orbiter, because no coherent find_orb fit covers the window (details in `build/validation_report.md`). Queqiao-1/2, Tiandu-2 and the ended objects are listed but not drawn by design.
+- **Not drawn:** Chang'e-6 orbiter, because no coherent find_orb fit covers the window (details in `build/validation_report.md`). Since 2026-12-05 Queqiao-1/2, Tiandu-2 (no orbit) and the decayed, impacted or landed objects are tier 3, so the viewer lists no "not drawn" rows.
 - **Page:** `dist/index.html` is 7.3 MiB (7,644,935 bytes with the Earth, night-lights and Moon textures and the packed
   star catalogue); `dist/data/*.js` totals 3.6 MB (4.1 MB with the NEOCP and natural rows), with `targets-cislunar.js`
   1.6 MB and `targets-lunar.js` 1.4 MB; there is no `neocp.js` any more.
@@ -393,6 +396,11 @@ only by an explicit `make install-launchd` (copy to `~/Library/LaunchAgents` + `
   336k km). The track is find_orb's and is extrapolated past the end of the arc.
 - **ESCAPADE Blue/Gold** have finished their SE-L2 loiter and are on the return leg to the November 2026 Earth flyby;
   they are relabelled `EARTH_NEAR_HELIO` (group "Earth-return / near-Earth heliocentric") in `catalog/overrides.tsv`.
+  After the 2026-11-07/09 flybys they are outbound to Mars and pass 0.05 AU on 2026-12-05/06, so the first build with
+  "now" after that drops them to tier 3 (no return by 2030). The rule: a heliocentric target is tier 1 while it is
+  within 0.05 AU now or later in the window, tier 2 while it returns within 0.05 AU by 2030, else tier 3. Its
+  distances are the Horizons sweep's (three epochs, weekly), and "returns" reads only the 2024–2030 minimum, so a
+  second approach after an earlier, closer one is not seen.
 - **Chang'e-6 orbiter** is listed but not drawn: it manoeuvres, its 2026-10-01 page is 4 observations over 23 minutes
   (unbound fit), and every older bound fit misses those observations by 31–143°.
 - **TESS Space-Track GP sets are unusable**: up to 330,992 km from Horizons, so TESS uses Horizons. The other GP vs Horizons checks agree to 114 km (Titan-3C R/B) and 327 km (XMM R/B); both of those Horizons records are TLE-based.
@@ -418,7 +426,8 @@ only by an explicit `make install-launchd` (copy to `~/Library/LaunchAgents` + `
   - From the Pages copy the lookup calls `http://127.0.0.1:8765` cross-origin; the helper answers the browser's
     private-network preflight, but no real browser has exercised that path yet. `file://` and the helper's own page
     work.
-- Some extrapolated tier-2 positions are effectively unknown (σ in the caveat). Examples are the Chandrayaan-3 PM and Chimera GEO-1.
+- Some extrapolated tier-2 positions are effectively unknown (σ in the caveat). The Chandrayaan-3 PM and Chimera GEO-1
+  extrapolations ran out to 136–170 and 74–76 Mkm and are tier 3 by hand since 2026-12-05.
 - **Bill Gray extrapolations (AM5)** start from one n-body state least-squares fitted to the file's own positions over the
   last 20 d of its Range; a single TLE's velocity is several m/s off the arc the file traces. Fitted rms: IBEX 119 km
   (single TLE 6,125 km), XL8D89E 27 km, Chimera GEO-1 10 km. **CDT9AZ2** fits no better than 15,725 km rms, so its

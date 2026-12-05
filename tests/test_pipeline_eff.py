@@ -213,7 +213,7 @@ class StatesLanesTest(unittest.TestCase):
 class StatesPoolTest(unittest.TestCase):
     """Two spawned workers (own Context each) save the same tables as the sequential path: offline, cached GP sets,
     pinned window; no find_orb, no Horizons."""
-    CIDS = ("imp-8", "vela-5b", "geotail")
+    CIDS = ("astron", "vela-5b", "geotail")                          # GP targets (IMP-8 is a find_orb fit since 2026-12-05)
 
     def test_pool_matches_sequential(self):
         from cle.context import Context

@@ -8,7 +8,7 @@ on every merge). Dated entries record when a decision was taken; the generated l
 ### 2026-10-21
 
 - IBEX and CAPSTONE are tier 1 on their latest orbit, with the caveat shown.
-- Queqiao-1, Queqiao-2 and Tiandu-2 are listed in tier 1 but not drawn (no public ephemeris).
+- Queqiao-1, Queqiao-2 and Tiandu-2 are listed in tier 1 but not drawn (no public ephemeris). *(superseded 2026-12-05: tier 3)*
 - Natural minimoons and quasi-satellites are kept, in their own group at tier 2.
 - Viewer default: Sun–Earth rotating frame, tier 1 only, window now−15 d → now+15 d.
 
@@ -18,6 +18,18 @@ on every merge). Dated entries record when a decision was taken; the generated l
   marked `covers_window = stale-gp` with the caveat "stale: Space-Track GP N d old" (tier unchanged); older sets
   are unusable and the object falls back to its latest-orbit extrapolation (tier 2). The page reads this flag
   (`staleness` in `catalog.js`) instead of its own 14-day constant.
+
+### 2026-12-05 (list review)
+
+- Off the list (tier 3): decayed, impacted or landed objects (the tier-2 replays end: Cluster II Tango and FM7,
+  the Blue Ghost Falcon 9 stage, Artemis II Orion); objects with no orbit (Queqiao-1, Queqiao-2, Tiandu-2;
+  supersedes 2026-10-21); objects that left cislunar space for good.
+- Heliocentric radius 0.05 AU: tier 1 while within 0.05 AU now or later in the window, tier 2 when the object
+  returns within 0.05 AU by 2030 (Cert-2 Centaur, Lucy, OSIRIS-APEX), else tier 3 (MMX; ESCAPADE Blue/Gold from
+  the next window). Chandrayaan-3 PM and Chimera GEO-1, whose extrapolations run beyond 0.05 AU, are tier 3 by hand.
+- Tier 2 by hand (off by default): the SE-L1 fleet, the Vela fleet, SOLRAD 11, MMS-1…4, Geotail, the Prognoz-6
+  Blok SO-L stage, Chandra, Astron and its Blok DM stage.
+- Viewer: no SE-L1/L2 edge chevrons; the Earth and Moon chevrons carry their name only.
 
 ## Watch list (not launched yet)
 
@@ -32,14 +44,10 @@ Pathfinder slipped to 2027 (`work/notes/news_sources.md`). NEO Surveyor's Horizo
 2. **Stale but real.** IBEX (active; last ephemeris 2026-01-01), IMP-8, CAPSTONE (last fit 2026-09-12),
    Chandrayaan-3 PM (last fit 2026-08-11). Vela 6A/6B were dropped to tier 3: their last GP is 2025-06-11.
    *Default: tier 2, propagated from the last state and drawn as "extrapolated".*
-3. **No public ephemeris.** Queqiao-1 (EM-L2 halo), Queqiao-2 (lunar ELFO) and Tiandu-2 are active but
-   untracked. *Default: list only; an indicative orbit in phase 2.*
+3. *(answered 2026-12-05: no public ephemeris → tier 3)*
 4. **Natural objects.** 2024 PT5, 2025 PN7, 2006 RH120, 2000 SG344 and 2008 UA202 are natural minimoons or
    quasi-satellites. *Default: tier 2 under a separate "natural" filter, or drop.*
-5. **Replays.** Artemis II, the Blue Ghost F9 stage (lunar impact 2026-08-05) and the Cluster reentries are
-   tier 2 replays. *Default: keep.*
-6. **Heliocentric radius.** "Near Earth" means within 1.0e7 km at some point in the window, which gives JUICE
-   (Earth flyby late Sep 2026), MMX, the Roman Falcon Heavy stage and P22qGC1. Cert-2 Centaur reaches only
-   11 Mkm by 20 Nov 2026, so it is tier 2. *Default: keep 1.0e7 km.*
+5. *(answered 2026-12-05: replays of ended objects → tier 3)*
+6. *(answered 2026-12-05: 0.05 AU now or later in the window; see Decisions)*
 7. **Source order** when several cover the window: Horizons > Bill Gray TLE > Space-Track GP ≤ 30 d >
    neocpsat fit > pseudo-MPEC > GP ≤ 120 d. *Default: keep.*

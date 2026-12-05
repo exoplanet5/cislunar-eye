@@ -265,11 +265,18 @@ def parse(text: str) -> dict:
                     continue
                 d["states"].append((jd, t, xyz))
     m = re.search(r'No ephemeris for target "(.+?)" (prior to|after) A\.D\. (\S+ \S+)', text)
+    # SPICE's wording for an epoch just past the loaded trajectory: ARTEMIS -192 asked for 2026-12-20 00:00 UTC (00:01:09
+    # TDB) when its span ends at 00:00 TDB. The target exists; which edge it is the span probes tell (err_kind "edge").
+    me = None if m else re.search(r"Insufficient ephemeris data has been loaded to compute the state of\s+\S+\s+"
+                                  r"relative to.*?at the ephemeris epoch\s+(\d{4} [A-Za-z]{3} \d{1,2} \d\d:\d\d:\d\d(?:\.\d+)?)", text, re.S)
     if m:
         d["target"] = d["target"] or m.group(1)
         d["err_kind"] = "prior" if m.group(2) == "prior to" else "after"
         d["err_date"] = hzdate(m.group(3))
         d["err"] = m.group(0)
+    elif me and not d["states"]:
+        d["err_kind"], d["err"] = "edge", " ".join(me.group(0).split())
+        d["err_date"] = dt.datetime.strptime(me.group(1).split(".")[0], "%Y %b %d %H:%M:%S")
     elif not d["states"]:
         lines = [ln.strip() for ln in text.splitlines()
                  if ln.strip() and not ln.startswith("API ") and not set(ln.strip()) <= set("*=")
@@ -510,7 +517,7 @@ def scan(cmd, refresh, tag, a0, a1, st, errs, depth=0):
     pw = vectors(cmd, refresh, tag, START_TIME=hzfmt(a0), STOP_TIME=hzfmt(a1), STEP_SIZE=f"{st} m")
     if pw["zero_rows"]:
         errs.append(f"{tag}: {pw['zero_rows']} zero-vector rows dropped")
-    if pw["states"] or pw["err_kind"]:
+    if pw["states"] or pw["err_kind"] in ("prior", "after"):          # an "edge" answer is chunked like other errors
         if not pw["states"]:
             errs.append(f"{tag}: " + pw["err"])
         return pw["states"]
@@ -1091,7 +1098,7 @@ def main(argv=None):
     ap.add_argument("--no-probes", action="store_true", help="skip small-body / name probes")
     ap.add_argument("--now", default="", help="reference epoch ISO UTC (default $CLE_NOW, else today); floored to the day")
     ap.add_argument("--in-scope-only", action="store_true",
-                    help="re-probe only the in-scope IDs of the existing audit table plus new MB-list IDs; carry the rest")
+                    help="re-probe only the in-scope and unresolved IDs of the existing audit table plus new MB-list IDs; carry the rest")
     ap.add_argument("--offline", action="store_true", help="cache only: never contact Horizons")
     ap.add_argument("--dry-run", action="store_true", help="print now, epochs and the job list; no requests")
     ap.add_argument("--max-age", type=int, metavar="DAYS",
@@ -1132,6 +1139,9 @@ def main(argv=None):
     if args.in_scope_only:
         prev = read_audit(OUT_ALL)
         want = {h for h, r in prev.items() if r.get("in_scope") == "Y"}
+        # and spacecraft the last sweep could not resolve: one bad answer (ARTEMIS P1/P2 on 2026-12-05, a span-edge
+        # message) must not drop an object for good
+        want |= {h for h, r in prev.items() if r.get("kind") == "mb" and r.get("reason", "").startswith("not resolved")}
         want |= {s for p_, s in LINKS.items() if p_ in want} | {p_ for p_, s in LINKS.items() if s in want}
         jobs = [j for j in jobs if (j[0] == "mb" and (j[1] in want or j[1] not in prev)) or (j[0] == "sb" and j[1] in want)]
         swept = {j[1] for j in jobs}

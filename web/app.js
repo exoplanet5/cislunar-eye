@@ -204,7 +204,7 @@ function setVisible(id, on) {
 }
 function setGroupVisible(group, on) {
   for (const T of W.targets) if (T.group === group && T.draw && T.source !== 'request') T.visible = on;
-  readoutFor = undefined; paramsDirty = dirty = forceUI = situationDirty = true; list.refresh(clock.t);
+  readoutFor = undefined; paramsDirty = dirty = forceUI = situationDirty = true; list.render();       // tier-2 rows fold / unfold with it
 }
 // Tier chips reset their tier's visibility; requested NEOCP objects are not in any tier.
 function setChip(key, on) {
@@ -416,17 +416,16 @@ function sunIndicator(w, h, marks = []) {
   return { x: right ? x - 32 : x - 2, y: y - 3, width: 46, height: 20 };                      // the 15-px line box plus a gap
 }
 
-// Edge chevrons (overlays.Chevrons, V1/V12) for what is off screen, in this order: the selected target, Earth, the Moon,
-// SE-L1/L2 and requested NEOCP objects (flybys often sit outside the Earth–Moon framing), with the range from the focus,
-// clear of the scale bar and of `avoid` (the Sun glyph, on-screen markers, glyphs and bodies). Returns their boxes.
+// Edge chevrons (overlays.Chevrons, V1/V12) for what is off screen, in this order: the selected target, Earth, the Moon
+// and requested NEOCP objects (flybys often sit outside the Earth–Moon framing), clear of the scale bar and of `avoid`
+// (the Sun glyph, on-screen markers, glyphs and bodies). Earth and the Moon carry only their name, like the Sun
+// indicator; the selected target and the requested objects add the range from the focus. SE-L1/L2 get none (user
+// 2026-12-05): the L1–L2, SE-L1 and SE-L2 views reach them. Returns their boxes.
 function edgeMarkers(w, h, avoid) {
   const S = state.selected && W.byId.get(state.selected), items = [];
   if (S?.scene) items.push({ id: S.id, label: S.label, color: S.css, p: S.scene });
-  items.push({ id: 'earth', label: 'Earth', color: 'var(--ink)', p: bodies.earth.position }, { id: 'moon', label: 'Moon', color: 'var(--moon)', p: bodies.moon.position });
-  for (const i of [0, 1]) if (lagrange.shown[i]) {                          // "SE-L1 · 8 · 1.49 Mkm": 8 shown targets of that regime off screen
-    const key = LAGRANGE[i].key, n = W.targets.filter(T => T.scene && !T.screen && T.regime.key === (i ? 'SE_L2' : 'SE_L1')).length;
-    items.push({ id: key, label: n ? `${key} · ${n}` : key, title: n ? `${n} ${key} target${n > 1 ? 's' : ''} off screen; click to fly there` : '', color: 'var(--lagrange)', p: lagrange.scene[i] });
-  }
+  items.push({ id: 'earth', label: 'Earth', color: 'var(--ink)', p: bodies.earth.position, range: false, title: 'Earth: click to fly there' },
+    { id: 'moon', label: 'Moon', color: 'var(--moon)', p: bodies.moon.position, range: false, title: 'Moon: click to fly there' });
   for (const T of W.targets) if (T.source === 'request' && T.scene && T !== S) items.push({ id: T.id, label: T.label, color: T.css, p: T.scene });
   return chevrons.update(items, camera, w, h, [...(keepOut ||= keepOutBoxes()), ...avoid]);
 }

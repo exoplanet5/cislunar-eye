@@ -68,9 +68,10 @@ export class ScaleRings {
   }
 }
 
-// Edge chevrons: items [{id, label, color, p (scene THREE.Vector3, focus-relative), title?}] in priority order; those projecting
-// inside the view are skipped, at most `cap` are placed, a click calls onClick(id). The range is from the view's focus
-// (|p|), so every chevron reads "that way, this far from what you look at" (from Earth in the Earth-centred views). Text is
+// Edge chevrons: items [{id, label, color, p (scene THREE.Vector3, focus-relative), title?, range?}] in priority order; those
+// projecting inside the view are skipped, at most `cap` are placed, a click calls onClick(id). The range is from the view's
+// focus (|p|), so a chevron reads "that way, this far from what you look at" (from Earth in the Earth-centred views);
+// range: false gives the label alone (Earth, the Moon). Text is
 // re-formatted only when the range moved by 0.2 %, widths are cached and styles written only on change, so the per-frame
 // cost is the projection and the placement loop (≈ 0.03–0.05 ms for 4–6 chevrons). Returns the boxes.
 export class Chevrons {
@@ -92,9 +93,9 @@ export class Chevrons {
         el = this.pool[n] = document.createElement('button'); el.className = 'edge-marker'; el.innerHTML = '<i></i><span></span>';
         el.addEventListener('click', () => this.onClick(el.dataset.id)); this.el.appendChild(el);
       }
-      const km = it.p.length() * RE_KM;
+      const km = it.range === false ? 0 : it.p.length() * RE_KM;
       if (el.label !== it.label || !(Math.abs(km - el.km) <= .002 * el.km)) {
-        el.label = it.label; el.km = km; el.lastChild.textContent = `${it.label} · ${rangeText(km)}`; el.boxW = null;
+        el.label = it.label; el.km = km; el.lastChild.textContent = km ? `${it.label} · ${rangeText(km)}` : it.label; el.boxW = null;
       }
       if (el.hidden) el.hidden = false;
       if (el.dataset.id !== it.id) el.dataset.id = it.id;

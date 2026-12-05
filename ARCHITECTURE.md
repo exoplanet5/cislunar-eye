@@ -16,6 +16,29 @@
 
 ---
 
+## Amendment of 2026-12-05 (overrides the body and the earlier amendments where they conflict)
+
+- **AM15. Target list review.** Your decisions:
+  - **Off the list (tier 3):** decayed, impacted or landed objects (no tier-2 replays any more: the Cluster II reentries,
+    the Blue Ghost Falcon 9 stage, Artemis II Orion); objects with no orbit at all (Queqiao-1/2, Tiandu-2: the
+    "listed, not drawn" rows of tier 1 are gone); and objects that have left cislunar space for good.
+  - **Heliocentric radius 0.05 AU** (7.48 Mkm, `build_master.CISLUNAR_KM`) instead of 1.0e7 km at any time in the window. Tier 1
+    when the Horizons sweep distance is within 0.05 AU now (linear between the sweep epochs) or later in the window, so
+    an inbound flyby (Europa Clipper, 2026-12-03) stays and an outbound one goes; tier 2 when the 2024–2030 minimum is
+    within 0.05 AU after the window ("returns <date>": Cert-2 Centaur, Lucy, OSIRIS-APEX); tier 3 otherwise ("left
+    cislunar space": MMX; ESCAPADE Blue/Gold from the next window). Two extrapolated tracks that ran out of cislunar
+    space (Chandrayaan-3 PM, Chimera GEO-1) are tier 3 by hand in `catalog/overrides.tsv`.
+  - **Tier 2 by hand** (off by default; the Tier 2 chip or a group eye shows them): the SE-L1 fleet, the Vela fleet,
+    SOLRAD 11, MMS-1…4, Geotail, the Prognoz-6 Blok SO-L stage, Chandra, Astron and its Blok DM stage.
+  - **Edge chevrons:** none for SE-L1/L2 (the L1–L2, SE-L1 and SE-L2 views reach them). Earth and the Moon keep theirs
+    with the name only, like the Sun indicator; the selected target and requested NEOCP objects keep the range.
+  - **List and trails:** while the Tier 2 chip is off, a group's tier-2 rows fold behind "+ n Tier 2 · list"
+    (`web/ui/list.js`); heliocentric trails idle at the HEO gain (45 %) at full length (`web/scene/trails.js`).
+  - **Horizons sweep:** SPICE's "Insufficient ephemeris data … at the ephemeris epoch …" (an epoch just past a span
+    end) is a span-edge answer, not an unknown target, and `--in-scope-only` re-probes the spacecraft the last sweep
+    could not resolve. On 2026-12-05 the first dropped ARTEMIS P1/P2 (span end 2026-12-20 00:00 TDB, the window's
+    +15 d epoch) and the second kept them out.
+
 ## Amendment of 2026-11-02 (overrides AM6 and the body for the objects it names)
 
 - **AM14. Hand-supplied state vectors, propagated with ../hpop.** Your request: DRO-A and DRO-B from the state vectors

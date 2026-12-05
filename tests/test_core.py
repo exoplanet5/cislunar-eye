@@ -221,8 +221,11 @@ class CatalogTest(unittest.TestCase):
         for cid in ("ibex", "capstone"):
             self.assertEqual((by[cid]["tier"], by[cid]["draw"]), (1, "Y"))
             self.assertTrue(by[cid]["caveat"])
-        for cid in ("queqiao-1", "queqiao-2", "tiandu-2"):
-            self.assertEqual((by[cid]["tier"], by[cid]["draw"], by[cid]["default_visible"]), (1, "N", False))
+        # user 2026-12-05: no orbit, decayed, impacted or landed rows are tier 3, so the viewer lists only drawable rows
+        self.assertFalse({"queqiao-1", "queqiao-2", "tiandu-2", "artemis-ii-orion", "falcon-9-427-stage-2"} & set(by))
+        self.assertFalse([r["cid"] for r in rows if r["draw"] != "Y" or r["status"] in ("decayed", "lunar_impact", "landed")])
+        for cid in ("ace", "vela-5a", "mms-1", "chandra-x-ray-observatory"):       # chosen by hand: off by default
+            self.assertEqual((by[cid]["tier"], by[cid]["default_visible"]), (2, False))
         naturals = [o for o in objs if o["obj_type"] == "natural"]          # the master list keeps its classification
         self.assertTrue(naturals and all(o["tier"] == 2 for o in naturals))
         self.assertFalse([r["cid"] for r in rows if r["obj_type"] == "natural" or r["group"] in catalog.VIEWER_EXCLUDED_GROUPS])

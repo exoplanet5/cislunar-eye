@@ -136,6 +136,19 @@ test('idle HEO trails: 0.25·P at GAIN.idle while nothing is selected; hover and
   assert.ok(Math.abs(texel(tr, wreck.index).gain - GAIN.derelict) < 1e-6);
 });
 
+test('idle heliocentric trails: GAIN.idle at full length while nothing is selected; hover and selection restore them', () => {
+  const { w, tr } = setup();
+  const fly = w.targets.find(T => T.id === 'halo'), other = w.targets.find(T => T.id === 'heo');
+  fly.cat.regime = 'EARTH_NEAR_HELIO'; tr.styleDirty = true; update(tr);
+  let x = texel(tr, fly.index);
+  assert.deepEqual([x.past, x.future, x.highlight], [fly.trail.past, fly.trail.future, 0], 'length kept');
+  assert.ok(Math.abs(x.gain - GAIN.idle) < 1e-6, `gain ${x.gain}`);
+  tr.setHover('halo'); update(tr);
+  x = texel(tr, fly.index); assert.deepEqual([x.gain, x.highlight], [1, 1]);
+  tr.setHover(null); tr.setParams(other.index, other.color, true, w.window_s, w.window_s, true); update(tr);
+  assert.equal(texel(tr, fly.index).gain, 1, 'a selection elsewhere: full gain (the shader dims the rest to 30 %)');
+});
+
 test('EM frame caps SE/helio trails at 0.25 d / 0.1 d unless hovered, selected or switched off', () => {
   const { w, tr } = setup('em');
   update(tr);

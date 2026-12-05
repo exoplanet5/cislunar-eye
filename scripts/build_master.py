@@ -46,14 +46,13 @@ DECISIONS = "catalog/DECISIONS.md"
 HALF_WINDOW_D = 15
 NOW = datetime.now(timezone.utc).date()          # reset in main() from --now
 W0, W1 = NOW - timedelta(days=HALF_WINDOW_D), NOW + timedelta(days=HALF_WINDOW_D)
-RECENT_END = NOW - timedelta(days=365)  # ended within a year: kept for replay (tier 2)
 STALE_DAYS = 365
 GP_FRESH_DAYS, GP_OK_DAYS = 30, 120    # GP age: <= 30 d 'window', <= 120 d 'stale-gp', older unusable
 STATEVEC_FRESH_DAYS = 30               # a state vector further from now than this gets a "stale: ..." caveat
 FIT_OK_DAYS = 30                       # a find_orb fit / obs arc ending this recently still counts
-NEAR_KM = 1.0e7                        # "near Earth" during the window
 P_THRESHOLD_D = 2.4
 AU_KM = 149597870.7
+CISLUNAR_KM = 0.05 * AU_KM             # heliocentric objects count as near Earth inside this (user 2026-12-05)
 
 SOURCES = ["news", "horizons", "lunarmission", "billgray", "neocpsat", "rocketdebris", "spacetrack", "neocp", "manual"]
 NAME_RANK = {"manual": 0, "news": 1, "lunarmission": 2, "billgray": 3, "neocpsat": 4, "horizons": 5,
@@ -338,7 +337,9 @@ REL_EPOCH = {"m15": -15, "0": 0, "p15": 15}        # horizons_sweep.py window-re
 def load_distances():
     """{horizons_id: distances} plus the sweep metadata (epochs, counts) for TARGETS.md. Each audit row's
     distance epochs are its d_YYYYMMDD_km columns, or d_m15/d_0/d_p15_km around its sweep_now date; the
-    window distance is the minimum over the epochs inside W0..W1, else the epoch nearest to now (frozen)."""
+    window distance is the minimum over the epochs inside W0..W1, else the epoch nearest to now (frozen). min_ahead is
+    the minimum from now to W1: the distance at now (linear between the bracketing epochs) and the epochs after it, so
+    an object that left 0.05 AU earlier in the window no longer counts as near while one on its way in still does."""
     d, meta = {}, {"ids": 0, "probes": 0, "sweep_now": set(), "in_window": 0, "frozen": 0}
     path = SRC / "horizons_all_spacecraft.tsv"
     if path.exists():
@@ -361,7 +362,16 @@ def load_distances():
                 vals = [ep[min(ep, key=lambda t: abs((t - NOW).days))]]
             if r.get("in_scope") == "Y" and ep:
                 meta["frozen" if frozen else "in_window"] += 1
+            ts = sorted(ep)
+            lo, hi = [t for t in ts if t <= NOW], [t for t in ts if t >= NOW]
+            if lo and hi:
+                t0, t1 = lo[-1], hi[0]
+                d_now = ep[t0] if t0 == t1 else ep[t0] + (ep[t1] - ep[t0]) * (NOW - t0).days / (t1 - t0).days
+                ahead = [d_now] + [ep[t] for t in hi if t <= W1]
+            else:
+                ahead = vals                                  # now outside the probed epochs: as the window distance
             d[r["horizons_id"]] = {"min_window": min(vals) if vals else None, "frozen": frozen,
+                                   "min_ahead": min(ahead) if ahead else None,
                                    "min_2024_2030": fnum(r.get("min_d_2024_2030_km")),
                                    "min_date": r.get("min_d_date", "")}
     return d, meta
@@ -428,39 +438,36 @@ def build():
         period = fnum(el.get("period_d"))
         frame = el.get("frame_center", "")
         bound_geo = regime in {"CISLUNAR_HEO", "HEO", "LUNAR_ORBIT", "EM_L1", "EM_L2", "EM_DRO", "EM_OTHER"}
-        near = (dmin is not None and dmin < NEAR_KM) or (dmin is None and (bound_geo or regime in {"SE_L1", "SE_L2"})) \
-            or live_obs
+        # Heliocentric: near = within 0.05 AU now or later in the window (the Horizons distances), else observed lately.
+        dnear = dw.get("min_ahead")
+        near = (dnear < CISLUNAR_KM) if dnear is not None else live_obs
         returning = dw.get("min_2024_2030") is not None and dw["min_2024_2030"] < 0.05 * AU_KM \
             and (pdate(dw.get("min_date")) or date.min) > W1
-        replayable = [e for r in c for e in r["_eph"] if e["kind"] in ("horizons", "bgtle")
-                      and (e["kind"] != "horizons" or r["src"] == "horizons")]
         future_only = all((e["start"] or date.min) > W1 for r in c for e in r["_eph"]) and any(r["_eph"] for r in c)
         below = regime in {"CISLUNAR_HEO", "HEO"} and period is not None and frame in ("earth", "") \
             and period <= P_THRESHOLD_D
-        sd = pdate(status_date)
         neocp_only = all(r["src"] in ("neocp", "neocpsat") for r in c) and not norad
         listed = [r for r in c if r["src"] == "neocp" and r.get("listed_now") in ("Y", "N")]   # neocp_live.py columns
         left_neocp = max((r.get("last_listed", "")[:10] for r in listed), default="") \
             if listed and all(r["listed_now"] == "N" for r in listed) else ""
 
-        if status in TERMINAL:
-            if sd and sd >= RECENT_END and replayable:
-                tier, why = 2, f"{status} {status_date}: recent, kept for replay"
-            else:
-                tier, why = 3, f"{status} {status_date}".strip()
+        if status in TERMINAL:                       # decayed, impacted or landed: off the list (user 2026-12-05)
+            tier, why = 3, f"{status} {status_date}".strip()
         elif future_only:
             tier, why = 3, "ephemeris starts after the window (not launched)"
         elif regime == "OTHER":
             tier, why = 3, "outside the target regimes" + (f" ({dmin/1e6:.0f} Mkm in window)" if dmin else "")
         elif regime == "EARTH_NEAR_HELIO" or status == "escaped":
             if near and picks:
-                tier, why = 1, "near Earth in window" + (f" (min {dmin/1e6:.2f} Mkm)" if dmin else " (observed)")
+                tier, why = 1, "within 0.05 AU in window" + (f" (min {dnear/1e6:.2f} Mkm from now)" if dnear else " (observed)")
             elif returning and (picks or stale):
                 tier, why = 2, f"returns {dw['min_date'][:10]} (min {dw['min_2024_2030']/1e6:.2f} Mkm)"
             elif near and stale:
                 tier, why = 2, f"stale ephemeris, last {stale[0][0]} (near Earth in window)"
+            elif dnear is not None:
+                tier, why = 3, f"left cislunar space: beyond 0.05 AU ({dnear/1e6:.1f} Mkm), no return by 2030"
             else:
-                tier, why = 3, "heliocentric, far in window" + (f" ({dmin/1e6:.0f} Mkm)" if dmin else "")
+                tier, why = 3, "heliocentric, no distance and no recent observations"
         elif below:
             tier, why = (2, f"P {period:.2f} d ≤ 2.4 d threshold") if picks else (3, f"P {period:.2f} d ≤ 2.4 d, no current ephemeris")
         elif picks:
@@ -605,10 +612,11 @@ def write_outputs(objs, conflicts, weak, olog, sweep=None):
          f"({facts['srcs']['lunarmission']}), JPL Horizons sweep ({sweep['ids']} spacecraft IDs + {sweep['probes']} probes, "
          f"{facts['srcs']['horizons']} in scope, distances for {sweep_now}), live NEOCP / Project Pluto `(geo)` objects "
          f"({facts['neocp_rows']}, latest {facts['neocp_latest'] or 'n/a'}), and a news sweep ({facts['srcs']['news']}).", "",
-         "**Tiers:** 1 = shown by default (in regime, ephemeris covers the window; `draw=N` rows are listed "
-         "but not drawn) · 2 = available, off by default (stale ephemeris, below the 2.4 d threshold, returning "
-         "later, recent end kept for replay, NEOCP archive, natural companions) · 3 = excluded (decayed, "
-         "impacted, landed, escaped far away, no ephemeris).", "",
+         "**Tiers:** 1 = shown by default (in regime, ephemeris covers the window; heliocentric objects within "
+         "0.05 AU now or later in the window) · 2 = available, off by default (stale ephemeris, below the 2.4 d "
+         "threshold, heliocentric returning within 0.05 AU by 2030, chosen by hand in `overrides.tsv`, NEOCP archive, "
+         "natural companions) · 3 = excluded (decayed, impacted, landed, beyond 0.05 AU with no return by 2030, "
+         "no ephemeris).", "",
          "**Ephemeris priority:** Horizons (sweep-verified span) > Bill Gray TLE inside its Range > Space-Track GP "
          "≤ 30 d old > neocpsat find_orb fit (arc ending ≥ window start) > Project Pluto pseudo-MPEC > "
          "Space-Track GP 30–120 d old (`covers_window` = `stale-gp`, caveat \"stale: …\"; older sets are unusable). "
@@ -729,10 +737,9 @@ def write_outputs(objs, conflicts, weak, olog, sweep=None):
 
 
 def set_now(now, half_window=HALF_WINDOW_D):
-    global NOW, W0, W1, RECENT_END
+    global NOW, W0, W1
     NOW = date.fromisoformat(str(now)[:10]) if now else datetime.now(timezone.utc).date()
     W0, W1 = NOW - timedelta(days=half_window), NOW + timedelta(days=half_window)
-    RECENT_END = NOW - timedelta(days=365)
 
 
 def run(now=None, half_window=HALF_WINDOW_D):

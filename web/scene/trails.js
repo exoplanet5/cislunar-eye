@@ -15,8 +15,10 @@ import { hermiteInto, RE_KM } from '../states.js';
 
 const FRAME_RATE = { eci: 0, se: 2.0e-7, em: 2.66e-6 }, MAX_ANGLE = .035, MAX_SUB = 12, REANCHOR_KM = 1000, ZERO = new Float64Array(3), DAY = 86400;
 // V2: crowded Earth-orbit regimes idle at 0.25·P and 45 % (of the 95 % peak) when nothing is selected; derelicts at 70 %.
+// Heliocentric flyby trails idle at the same 45 % but keep their length (user 2026-12-05: a full-brightness 30-day
+// flyby line crossed the whole Earth–Moon view).
 // V8: in the Earth–Moon frame the 30-day SE-L1/L2 and heliocentric trails are capped (≈ 100 px arcs instead of ≈ 880).
-export const GAIN = { idle: .45 / .95, derelict: .7 }, IDLE = new Set(['CISLUNAR_HEO', 'HEO']);
+export const GAIN = { idle: .45 / .95, derelict: .7 }, IDLE = new Set(['CISLUNAR_HEO', 'HEO']), IDLE_GAIN = new Set(['EARTH_NEAR_HELIO']);
 export const FAR = new Set(['SE_L1', 'SE_L2', 'EARTH_NEAR_HELIO']), FAR_CAP = { past: .25 * DAY, future: .1 * DAY };
 
 // Subdivision count per sample interval for one frame, prefix offsets, and the arc length (scene units, cumulative along
@@ -96,7 +98,7 @@ export class Trails {
 
   // Per-target style from the base parameters: a selected or hovered target keeps what app.js asked for; otherwise HEO
   // trails idle at half their default length (0.25·P, only when app.js passed the default) and GAIN.idle while nothing
-  // is selected, derelicts are dimmed, and SE/heliocentric trails are capped in the EM frame. The focused target's own
+  // is selected (heliocentric trails at GAIN.idle, full length), derelicts are dimmed, and SE/heliocentric trails are capped in the EM frame. The focused target's own
   // copy is hidden, the focus slot shown.
   restyle() {
     const w = this.w, base = this.base, hov = this.hovered, anySel = w.targets.some(T => base[T.index]?.sel && T.track);
@@ -111,7 +113,7 @@ export class Trails {
         if (this.idleDim && !anySel && IDLE.has(r)) {
           if (past === T.trail.past) past *= .5;                  // half the ½·min(P, 14 d) default: 0.25·P, ≤ 3.5 d
           gain *= GAIN.idle;
-        }
+        } else if (this.idleDim && !anySel && IDLE_GAIN.has(r)) gain *= GAIN.idle;
         if (this.farCap && this.frame === 'em' && FAR.has(r)) { past = Math.min(past, FAR_CAP.past); future = Math.min(future, FAR_CAP.future); }
         if (T.cat.status === 'derelict') gain *= GAIN.derelict;
       }

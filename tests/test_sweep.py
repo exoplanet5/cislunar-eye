@@ -188,3 +188,17 @@ class MakeWiringTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ParseTest(unittest.TestCase):
+    def test_spice_span_edge_is_not_an_unknown_target(self):
+        # 2026-12-05: ARTEMIS -192 asked for 2026-12-20 00:00 UTC, just past its span end; Horizons answers with SPICE's
+        # wording, which the sweep took for "not resolved" and so dropped ARTEMIS P1/P2 from the catalog
+        text = ("API VERSION: 1.2\n*****\n Revised: Nov 20, 2026   ARTEMIS-P1 Spacecraft (THEMIS-B) / (Moon)         -192\n"
+                "Insufficient ephemeris data has been loaded to compute the state of -192\n"
+                "relative to 399 (EARTH) at the ephemeris epoch 2026 DEC 20 00:01:09.183.\n=====\n")
+        d = hs.parse(text)
+        self.assertEqual((d["err_kind"], d["err_date"], d["states"], d["multi"]), ("edge", hs.dt.datetime(2026, 12, 20, 0, 1, 9), [], []))
+        self.assertTrue(d["err"].startswith("Insufficient ephemeris data"))
+        ok = hs.parse('No ephemeris for target "THEMIS-B" after A.D. 2026-DEC-20 00:00:00.0000 TDB')
+        self.assertEqual((ok["err_kind"], ok["err_date"]), ("after", hs.dt.datetime(2026, 12, 20)))
