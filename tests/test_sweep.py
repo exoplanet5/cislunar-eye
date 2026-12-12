@@ -190,6 +190,15 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class KernelTest(unittest.TestCase):
+    def test_sweep_uses_the_kernel_the_server_has(self):
+        # 2026-12-12: the sweep loaded de440.bsp, which ops/server/deploy.sh never sends; it crashed on the server every week
+        self.assertEqual(hs.DE_KERNEL.name, "de440s.bsp")
+        self.assertIn(f"JPLDE/{hs.DE_KERNEL.name}", (ROOT / "ops/server/deploy.sh").read_text())
+        from cle.context import KERNEL
+        self.assertEqual(hs.DE_KERNEL, KERNEL)
+
+
 class ParseTest(unittest.TestCase):
     def test_spice_span_edge_is_not_an_unknown_target(self):
         # 2026-12-05: ARTEMIS -192 asked for 2026-12-20 00:00 UTC, just past its span end; Horizons answers with SPICE's

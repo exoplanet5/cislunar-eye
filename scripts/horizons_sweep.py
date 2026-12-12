@@ -42,7 +42,7 @@ header's NOTE paragraphs (lost / derelict), then a weak 'active' heuristic (head
 EM_L2 when NRHO-like; Earth-Moon rotating-frame proximity to L1/L2 with v_rot < 0.8 km/s; SE_L1/L2
 by distance 0.8-2.6e6 km and Sun-line angle; geocentric bound -> CISLUNAR_HEO (apogee >= 1e5 km;
 EM_OTHER when P ~ half a sidereal month like TESS), HEO (P > 2.4 d), else ordinary Earth orbit.
-Moon/Sun geocentric positions come from the local DE440 kernel (~/JPLDE/de440.bsp, skyfield).
+Moon/Sun geocentric positions come from the local DE440s kernel (~/JPLDE/de440s.bsp, skyfield).
 Elements: osculating, mu_E = 398600.435507, mu_M = 4902.800118, mu_S = 1.32712440041e11 km^3/s^2;
 inclination is to the ICRF equator for earth/moon-centred elements and to the J2000 ecliptic for
 sun-centred elements.
@@ -89,7 +89,10 @@ RAW = CACHE / "raw"
 OUTDIR = ROOT / "catalog" / "sources"
 OUT_TSV = OUTDIR / "horizons.tsv"
 OUT_ALL = OUTDIR / "horizons_all_spacecraft.tsv"
-DE_KERNEL = Path.home() / "JPLDE" / "de440.bsp"
+# de440s (1849-2150: every spacecraft epoch), the kernel the pipeline (cle.context) uses and the only one the LAN server
+# is sent. With de440.bsp here the server's sweep died on a missing file at every weekly run from 2026-11-29 to 12-12
+# (the step is non-fatal), and its tiers came from the audit table of 2026-11-21.
+DE_KERNEL = Path.home() / "JPLDE" / "de440s.bsp"
 
 API = "https://ssd.jpl.nasa.gov/api/horizons.api"
 HALF_WINDOW_D = 15
