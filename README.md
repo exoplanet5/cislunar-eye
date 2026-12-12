@@ -77,12 +77,14 @@ a list click).
   regime family; shape shows payload, rocket body or debris (markers 8.5 px; 10 hovered, 12 selected). A hollow marker
   means the position is not from a current ephemeris (extrapolated, or stale at 60 % alpha, §6.4); derelicts are dimmed
   to 70 % and GP markers to 82 % (a GP derelict 57 %). Past trails are solid and fade, future trails are thin and dashed
-  with a fixed on-screen dash, extrapolated spans dotted. Lunar orbiters are drawn about the current Moon.
+  with a fixed on-screen dash; a trail has no other line style (extrapolated and GP spans are drawn like any other: the
+  timeline and the Data card say where the orbit comes from). Lunar orbiters are drawn about the current Moon.
 - **Colours:** seven regime families — lunar blue `#4f81ff`, Earth–Moon and translunar lavender `#d1a9ff`, HEO teal
   `#4db99a`, SE-L1 gold `#e4bb1b`, SE-L2 orange `#e66c04`, heliocentric magenta `#d13ec7`, NEOCP rose `#d15a62` (other
   grey; rose now marks requested NEOCP objects). Status colours never reuse a series hue: warnings are apricot, LIVE is
-  the UI blue, Lagrange points pale gold. The two-row legend in the time dock follows the layers (tracklets — beads on an
-  ink hairline — with the tracklets layer, sight line, GEO · Moon distance); `?` repeats the colour key with the
+  the UI blue, Lagrange points pale gold. The two-row legend in the time dock (marker shapes; past / future trail) shows a key only
+  while something uses it: tracklets (beads on an ink hairline), sight line and GEO · Moon distance with their layers,
+  derelict while a dimmed derelict is on view. It has no extrap, GP or Sun-terminator key. `?` repeats the colour key with the
   families from `catalog.js`.
 - **Labels** never cover another marker: an ordinary label with no clear spot is dropped, and the always-on ones (Earth,
   the Moon, the frame's L points, the selection) move to the least crowded side.
@@ -111,15 +113,26 @@ a list click).
   fold behind "+ n Tier 2 · list", which lists them (still off) to pick one by one; "− Tier 2 · fold" folds them again
   (kept in localStorage `cle.tier2open`). Rows that are shown, selected or toggled by hand stay listed, and a group eye
   shows a folded group's rows. Requested NEOCP objects are listed in the lookup, not here.
+- **Position card and ground site.** One card gives the range (km, R⊕, LD), RA Dec on one line, sky motion and position
+  angle, range rate, speed, Moon distance, Sun angle and light time (and the 1σ sky error of a fit). It measures from
+  Earth's centre until a **site** is set in its Site field: an MPC station code (`T05`; the field lists the 2,707 ground
+  stations of `web/assets/mpc_stations.json`, `make stations` rebuilds it from `~/.find_orb/ObsCodes.htm`), longitude
+  then latitude in decimal degrees, east and north positive (`116.33 40.0`), or a click on the globe while a target is
+  selected (Globe goes to the Earth view; the globe must be at least 24 px in radius). From a site the card adds
+  Alt · Az and whether the object is up in a dark, twilight or daylight sky; × returns to Earth's centre. The site is
+  a ring on the globe, travels in the URL (`site=T05`, `site=lon,lat`) and is kept in localStorage (`cle.site`).
+  Range is the true distance at the epoch; RA Dec is the astrometric J2000 place, as JPL Horizons tabulates it: the
+  object one light time earlier, Earth's own motion in that time included (≈ 33 km, up to 20″), no aberration, no
+  refraction. Checked on 2026-12-12 against Horizons for TESS at 2026-12-05 12:00 UTC: geocentric and from T05 the RA,
+  Dec, azimuth, elevation, range rate and sky motion agree to the digits shown. Earth orientation is the globe's
+  (Skyfield ITRS, no polar motion); a custom site is on the WGS-84 ellipsoid at height 0.
 - **Inspector (right):** three tabs. **Target** (opens on a selection; ‹ › step through the visible targets): an
   identity card (⌖ Fly to, ◉ hide, × deselect; family, type, status, NORAD / COSPAR / Horizons / tier), the catalog
   caveat (⚠) and below it the build's own note (e.g. the extrapolation span); for a requested object a NEOCP REQUEST
-  card; GEOCENTRIC STATE (range in km, R⊕ and LD, speed, Moon distance, RA / Dec, Sun–Earth–object angle,
-  selenocentric range); POINTING, folded by default (sky rate and position angle, range rate, light time, 1σ on the
-  sky, parallax bound; geocentric, not topocentric); OSCULATING ORBIT (Earth or Moon conic with C3; SE-L1/L2 targets
-  show their distance from the L point and the Sun–Earth-frame offset instead; heliocentric targets show none); DATA
-  (source, quality and fit arc or TLE span, data age and its basis, σ, a coverage bar with the epoch tick, notes,
-  links); TRACKLETS (station chips in the bead colours with their observation counts). A GP target states its epoch
+  card; POSITION (see below); OSCULATING ORBIT, compact (Earth or Moon conic with C3; SE-L1/L2 targets show their
+  distance from the L point and the Sun–Earth-frame offset instead; heliocentric targets show none); DATA, compact
+  (source, quality and fit arc or TLE span, data age and its basis with the 1σ position, a coverage bar with the epoch
+  tick, notes, links); TRACKLETS (station chips in the bead colours with their observation counts). A GP target states its epoch
   once ("GP epoch 2026-08-05 · 78 d · stale"), in the tooltip as well. **Situation** (nothing selected): REGIMES
   (shown | live | all per regime, a "NEOCP requested" row that counts the requested objects, Total; a row jumps to its
   group in the list, the NEOCP row to the lookup), STALE OR EXTRAPOLATED (basis and age, oldest first) and DATA WINDOW
@@ -147,9 +160,8 @@ a list click).
   band (family colour over data and fit, an apricot hatch over extrapolation), the now line and label, day ticks with
   majors and MM-DD labels every 5 d (10 d on a narrow track), the requested objects' observation epochs as rose bars
   (the selected one outlined) and the selected target's tracklet epochs as ink ticks; the slider snaps to now, segment
-  joins and observation epochs. Under it the legend strip: the two-row legend, the mouse hint ("drag orbit · scroll
-  zoom · click select · dbl-click fly", short form at ≤ 1600 px, hidden at ≤ 1280 px) and the credit **Illustration:
-  Mickey** at the bottom right, outside the render. Texture and data credits are in About.
+  joins and observation epochs. Under it the legend strip: the two-row legend and the credit **Illustration:
+  Mickey** at the bottom right, outside the render (the mouse hint lives in the `?` help only). Texture and data credits are in About.
 - **Keys** (`?` shows them with the colour key and the glyph legend): Space play, ←/→ ±1 h (Shift ±1 d), L live,
   1 / 2 / 3 SE / ECI / EM frame, F or Enter fly to the selected target, E Earth, M Moon, [ ] previous / next visible
   target, / search, N NEOCP lookup, Esc closes the innermost thing (help, Layers, legend, a drawer or sheet) and then

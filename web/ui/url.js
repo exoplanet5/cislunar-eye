@@ -1,4 +1,4 @@
-// URL state (ARCHITECTURE §10): ?t=<ISO>&frame=&focus=&sel=&layers=&tiers=&trail=&view=&cam=&neocp=<desig,…>&helper=<url>,
+// URL state (ARCHITECTURE §10): ?t=<ISO>&frame=&focus=&sel=&site=<MPC code | lon,lat>&layers=&tiers=&trail=&view=&cam=&neocp=<desig,…>&helper=<url>,
 // written with replaceState (throttled); on file:// where a query rewrite is refused the hash carries the same
 // parameters. Designations keep their case (ZTF10Gu ≠ ZTF10GU); helper (spec A3) is read here and written back as given.
 export function readState(loc = location) {
@@ -6,7 +6,7 @@ export function readState(loc = location) {
   const get = k => h.get(k) ?? q.get(k);
   const csv = k => (get(k) == null ? null : get(k).split(',').filter(Boolean));
   const cam = (get('cam') || '').split(',').map(Number);
-  return { t: get('t'), frame: get('frame'), focus: get('focus'), sel: get('sel'), layers: csv('layers'), tiers: csv('tiers'),
+  return { t: get('t'), frame: get('frame'), focus: get('focus'), sel: get('sel'), site: get('site'), layers: csv('layers'), tiers: csv('tiers'),
     trail: get('trail'), view: get('view'), cam: cam.length === 3 && cam.every(Number.isFinite) ? cam : null, neocp: csv('neocp'), helper: get('helper') };
 }
 

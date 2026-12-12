@@ -2,7 +2,9 @@
 // (ARCHITECTURE §9.4). Per instance: start/end (scene units relative to the batch anchor), sample times (s since
 // the window start), arc length along the trail at the start (scene units), target index and style. Per target
 // (DataTexture, 2 rows): rgb + visible; past_s, future_s, highlight, alpha gain (idle / derelict dimming, V2). The time
-// window, fading and dashing run on the GPU; nothing is re-uploaded per frame. Dashes are screen-space (C1): each
+// window, fading and dashing run on the GPU; nothing is re-uploaded per frame. A trail has two line styles only (user
+// 2026-12-12): solid and fading behind the object, dashed ahead of it; the segment's quality (the instance style) no
+// longer changes the line: the timeline and the Data card say where the orbit comes from. Dashes are screen-space (C1): each
 // instance measures its own px per scene unit k along its direction at its midpoint (depth and foreshortening), k is
 // rounded to a half octave so that neighbours share one dash unit, and the phase is the 3D arc: cycles stay within
 // DASH_PX·[2^-¼, 2^¼] in every view, continuous along the trail (one phase step where k crosses a half octave) and
@@ -11,7 +13,7 @@ import * as THREE from 'three';
 
 export const STYLE = { ref: 0, pred: 1, fit: 2, extrap: 3, gp: 4, conic: 5, HEAD: 16 };
 export const DASH_PX = 10;                                                     // future dash cycle on screen
-export const DASH = { future: [1, .58], extrap: [.5, .25], conic: [.4, .12] }; // [cycle, lit] in units of DASH_PX
+export const DASH = { future: [1, .58] };                                      // [cycle, lit] in units of DASH_PX
 export const MIN_FORESHORTEN = .05;                                            // k floor for trails seen end-on
 // The shader's dash unit (scene units per cycle) for an instance with k px per scene unit.
 export const dashUnit = k => DASH_PX / 2 ** (Math.round(2 * Math.log2(k)) / 2);
@@ -133,18 +135,6 @@ void main() {
   } else {
     alpha = vParam.z > 0.5 ? 0.75 : 0.55;
     if ( u > ${f(DASH.future[1])} ) discard;
-  }
-  int style = int( vStyle + 0.5 );
-  if ( style == 3 ) {                                 // extrap: short dashes everywhere, 60 %
-    alpha *= 0.6;
-    if ( age >= 0.0 && mod( u, ${f(DASH.extrap[0])} ) > ${f(DASH.extrap[1])} ) discard;
-  } else if ( style == 4 ) {                          // gp: dimmer
-    alpha *= 0.68;
-  } else if ( style == 2 ) {                          // fit: slightly dimmer than an agency ephemeris
-    alpha *= 0.85;
-  } else if ( style == 5 ) {                          // conic: dotted
-    alpha *= 0.5;
-    if ( mod( u, ${f(DASH.conic[0])} ) > ${f(DASH.conic[1])} ) discard;
   }
   if ( uAnySel > 0.5 && vParam.z < 0.5 ) alpha *= 0.3;
   gl_FragColor = vec4( vColor.rgb, alpha * vParam.w * opacity );

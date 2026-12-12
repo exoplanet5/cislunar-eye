@@ -353,7 +353,8 @@ class RunShTest(unittest.TestCase):
         r = self.run_sh("test-browser", "NODE=false", CLE_NOW=NOW)
         self.assertNotEqual(r.returncode, 0)
         text = self.log("test-browser")
-        self.assertRegex(text, r"test-browser: FAILED rc=\d+ at step test-browser")
+        # test-browser builds the fixture page first (since 2026-12-05), so that is where NODE=false fails
+        self.assertRegex(text, r"test-browser: FAILED rc=\d+ at step fixture")
 
     def test_no_window_pin(self):
         """The hourly update-neocp (and its pin to the daily's window) is retired: run.sh leaves CLE_NOW to make."""

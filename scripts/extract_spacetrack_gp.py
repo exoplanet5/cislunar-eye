@@ -2,7 +2,7 @@
 """Latest Space-Track GP for master-list objects that lack a fresh ephemeris.
 
 Takes every object in catalog/master_list.tsv with a real NORAD number (< 79000 or >= 100000)
-that is not decayed/impacted/landed and whose primary ephemeris does not cover the window,
+that is not decayed/impacted/landed and whose primary ephemeris does not cover the window or is itself a Space-Track GP,
 asks Space-Track class/gp for the newest element set (space-track skill CLI), and writes
 catalog/sources/spacetrack.tsv in SCHEMA.md form. Run build_master.py afterwards.
 obj_type / status are copied from the master row (the GP itself says nothing about them).
@@ -35,16 +35,27 @@ COLS = ["src", "src_ref", "name", "aliases", "norad", "cospar", "horizons_id", "
         "elem_epoch", "frame_center", "ephem_sources", "covers_now", "notes"]
 
 
-def main(offline=False):
-    with open(ROOT / "catalog/master_list.tsv", newline="") as f:
-        master = list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
+def wanted(master) -> dict:
+    """norad -> master row of the objects to ask Space-Track for: a real NORAD number, not ended, and either no
+    ephemeris that covers the window or a Space-Track GP as its primary. The second half keeps a GP object in
+    spacetrack.tsv once its GP is fresh: without it the object was asked only on every other run (fresh in the last
+    master list -> not asked -> dropped from the file -> the catalog fell back to an older source's GP date and
+    flagged it stale -> asked again), as XMM-Newton's Ariane 5 stage did between 2026-11-21 and 2026-12-12."""
     want = {}
     for r in master:
         n = r["norad"]
         if not n.isdigit() or 79000 <= int(n) <= 99999 or r["status"] in ("decayed", "lunar_impact", "landed"):
             continue
-        if r["covers_window"] != "Y" and r["regime"] not in ("OTHER",):
+        on_gp = r.get("primary_ephem", "").startswith("spacetrack_gp:")
+        if (r["covers_window"] != "Y" or on_gp) and r["regime"] not in ("OTHER",):
             want[n] = r
+    return want
+
+
+def main(offline=False):
+    with open(ROOT / "catalog/master_list.tsv", newline="") as f:
+        master = list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
+    want = wanted(master)
     CACHE.mkdir(parents=True, exist_ok=True)
     gp = []
     ids = sorted(want, key=int)

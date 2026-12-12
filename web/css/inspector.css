@@ -7,8 +7,8 @@
 .card h4 span{min-width:0;margin-left:auto;overflow:hidden;text-overflow:ellipsis;font-weight:400;letter-spacing:0;text-transform:none;color:var(--muted)}
 .card p{margin:4px 0 0}
 .card .nw{white-space:nowrap}
-/* six whole 14 px lines, then it scrolls (a line is never cut in half); one line per source note (readout.noteLines) */
-.card .notes{max-height:84px;overflow:auto;overflow-wrap:anywhere}
+/* four whole 14 px lines, then it scrolls (a line is never cut in half); one line per source note (readout.noteLines) */
+.card .notes{max-height:56px;overflow:auto;overflow-wrap:anywhere}
 .card .notes span{display:block}
 .card .caveat{margin-top:8px}
 .card .acts{display:flex;gap:4px;flex:none}
@@ -42,7 +42,25 @@ details.card[open]>summary{margin-bottom:4px}
 .kv.ids{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);column-gap:8px}
 .kv.ids dd{font-size:11px;text-align:left;overflow:hidden;text-overflow:ellipsis}
 .two{display:grid;grid-template-columns:1.25fr 1fr;column-gap:12px}
-.two .kv{grid-template-columns:fit-content(60%) minmax(0,1fr) 22px;column-gap:4px}
+.two .kv{grid-template-columns:fit-content(60%) minmax(0,1fr) 22px;column-gap:4px;align-content:start}
+/* compact cards (Osculating orbit, Data): 16 px rows; Position: 18 px rows under its site row */
+.kv.c dt,.kv.c dd{line-height:16px}
+.kv.c dd.txt{padding:1px 0}
+.pos .kv dt,.pos .kv dd{line-height:18px}
+.pos .kv dd.big{line-height:20px}
+.pos .kv dd.sub{line-height:14px}
+.pos .kv dd.txt{padding:2px 0}
+.siterow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:4px;align-items:center;margin:2px 0 4px}
+.siterow label{font-size:10px;color:var(--muted);padding-right:2px}
+.siterow input{min-width:0;height:22px;padding:0 6px;background:var(--surface);border:1px solid var(--line);border-radius:3px;outline:none}
+.siterow input:focus{border-color:var(--accent)}
+.siterow input.bad{border-color:var(--warn)}
+.siterow input::placeholder{color:var(--muted)}
+.siterow input::-webkit-calendar-picker-indicator{opacity:.5}
+.siterow button{height:22px;padding:0 6px;font-size:10px;color:var(--dim)}
+.siterow button:hover{color:var(--ink)}
+.pos .note.wn{color:var(--warn)}
+.pos .note{margin:0 0 4px}
 .request .wn,.fit-weak{color:var(--warn)}
 .fit-fair{color:var(--dim)}
 .fit-good{color:var(--q-fit)}
@@ -89,5 +107,6 @@ details.card[open]>summary{margin-bottom:4px}
 @media(max-width:1180px){.counts .l{display:none}.counts .s{display:inline}}
 @media(max-width:700px){
   .counts .l{display:inline}.counts .s{display:none}
-  .card .acts button{height:28px;min-width:28px}
+  .card .acts button,.siterow button{height:28px;min-width:28px}
+  .siterow input{height:28px}
 }

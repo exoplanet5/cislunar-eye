@@ -31,6 +31,12 @@ on every merge). Dated entries record when a decision was taken; the generated l
   Blok SO-L stage, Chandra, Astron and its Blok DM stage.
 - Viewer: no SE-L1/L2 edge chevrons; the Earth and Moon chevrons carry their name only.
 
+### 2026-12-12
+
+- TESS is listed with the cislunar HEOs (regime and group override; it was under Earth–Moon libration, DRO & resonant).
+- The Vela 4 Titan 3C Transtage (1967-040F) and XMM-Newton take their orbit from Space-Track GP: Horizons -102770 and
+  -125989 are themselves TLE-based (`ephem_skip horizons`). Their tier is unchanged (2: period under 2.4 d).
+
 ## Watch list (not launched yet)
 
 Griffin-1 (Falcon Heavy, NET Nov–Dec 2026). Chang'e-7, IM-3, Blue Moon MK1 and Blue Ghost M2 / Lunar

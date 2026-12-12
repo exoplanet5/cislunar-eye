@@ -49,7 +49,7 @@ AGENTS  := com.cislunar-eye.daily
 LEGACY  := com.cislunar-eye.neocp
 
 .PHONY: now setup extract sweep catalog neocp-live update-horizons update-gp update-fits tles-status \
-        states export validate site build test fixture test-browser sanity status open serve publish install-launchd uninstall-launchd \
+        states export validate site build test fixture test-browser sanity status open serve publish install-launchd uninstall-launchd stations \
         prune prune-apply all daily weekly one
 
 now:
@@ -113,6 +113,9 @@ site:
 	$(NODE) scripts/build_site.mjs
 
 build: export site
+
+stations:                             # MPC ground stations for the Inspector's site choice: ~/.find_orb/ObsCodes.htm -> web/assets/mpc_stations.json (committed)
+	$(PY) -I scripts/build_stations.py
 
 test:
 	$(NOW)

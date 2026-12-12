@@ -165,8 +165,11 @@ test('legend: two rows; tracklets (beads on a hairline) / sight line / rings key
     assert.match(el.innerHTML, new RegExp(`data-legend="${key}"><i class="${cls}"[^>]*></i>${text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}</span>`));
   assert.doesNotMatch(el.innerHTML, /hairline<|1 LD/, 'one tracklet entry; the ring is the instantaneous Moon distance, not 1 LD');
   assert.ok(el.innerHTML.includes(`<b>○</b>${ls('extrap / stale', 'stale')}`), 'hollow = extrap / stale (short: stale, not a second "extrap")');
-  assert.ok(el.innerHTML.includes(`<b>■</b>${ls('rocket body', 'R/B')}`) && el.innerHTML.includes(`<i class="lg-line sun"></i>${ls('Sun 0° terminator', 'Sun 0°')}`), 'long/short labels');
-  assert.match(el.innerHTML, /<b>●<i class="dimb">●<\/i><\/b>derelict/, 'derelict: the same dot at full and reduced alpha');
+  assert.ok(el.innerHTML.includes(`<b>■</b>${ls('rocket body', 'R/B')}`), 'long/short labels');
+  assert.match(el.innerHTML, /data-legend="derelict"><b>●<i class="dimb">●<\/i><\/b>derelict/, 'derelict: the same dot at full and reduced alpha, keyed: shown only while a dimmed derelict is on view');
+  // user 2026-12-12: a trail is only past (solid) or future (dashed); no extrap / GP line keys and no Sun terminator key
+  assert.deepEqual([...el.innerHTML.matchAll(/<i class="lg-line( [a-z]+)?"><\/i>([^<]*)/g)].map(m => m[2]), ['past', 'future', 'sight line']);
+  assert.doesNotMatch(el.innerHTML, /lg-line (dot|dim|sun)|>GP<|terminator/, 'no extrap, GP or Sun 0° key');
   assert.doesNotMatch(el.innerHTML, /▲|natural|−12|twilight|data-legend="(nat|twilight)"/, 'no natural or Sun −12° key');
   // every long label has a short one and vice versa, and no short label is longer than its long form
   const pairs = [...el.innerHTML.matchAll(/<span class="l">([^<]*)<\/span><span class="s">([^<]*)<\/span>/g)];

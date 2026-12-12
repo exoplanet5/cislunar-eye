@@ -2,10 +2,11 @@
 // rendered on change (selection, membership) and refreshed in place: updateTarget() per UI tick, updateSituation() ≤ 1 Hz.
 import { equatorial, osculating, GM_EARTH, GM_MOON, RE_KM, RM_KM } from '../states.js';
 import { QUALITY } from '../model.js';
-import { fmt, angularText, radiiText, utc, hm, dayText, durationParts, durationText, escapeHtml, rangeText, badgeOf, glyphClass, groupName, SOURCE_LABEL, REGIME_SHORT } from './format.js';
+import { fmt, raDecText, radiiText, utc, hm, dayText, durationText, escapeHtml, rangeText, badgeOf, glyphClass, groupName, SOURCE_LABEL, REGIME_SHORT } from './format.js';
 import { STATION_COLORS } from './theme.js';
+import { look, skyWord, compass, lonLatText, C_KMS } from '../site.js';
 
-const DAY_MS = 86400000, C_KMS = 299792.458, ARCSEC = 648000 / Math.PI, POINTING_KEY = 'cle.pointing';
+const DAY_MS = 86400000, ARCSEC = 648000 / Math.PI, R2D = 180 / Math.PI;
 const EPOCH_AT = /@(\d{4}-\d\d-\d\d[T\d:.]*Z?)/;                                      // "gp:3954@2026-08-05T15:12:15Z"
 const srcEpoch = src => Date.parse(EPOCH_AT.exec(src || '')?.[1]);
 const primary = c => (c.sources || []).find(s => s.primary) || (c.sources || [])[0];
@@ -126,35 +127,35 @@ function requestCard(T, w) {
     + `<button type="button" data-act="remove" data-id="${id}">Remove</button></div>`, ' request');
 }
 
-function stateCard() {
-  return card('Geocentric state', 'ICRF · geometric', '<dl class="kv"><div><dt>Earth range</dt><dd id="ro-range" class="big">—</dd><dd class="u">km</dd><dd id="ro-range-units" class="sub">—</dd></div>'
-    + kv('Speed', 'ro-speed', 'km/s') + kv('Moon distance', 'ro-moon', 'km') + kv('RA', 'ro-ra') + kv('Dec', 'ro-dec') + kv('Sun–Earth–object', 'ro-elong', '°')
-    + txt('Selenocentric', 'ro-seleno') + '</dl>');
-}
-
-// Sky motion from the track at t ± 60 s (the Hermite interpolator), geocentric: topocentric RA/Dec differ by up to the
-// parallax bound asin(R⊕ / r).
-function pointingCard() {
-  let open = false;
-  try { open = globalThis.localStorage?.getItem(POINTING_KEY) === '1'; } catch { /* storage denied */ }
-  return `<details class="card pointing"${open ? ' open' : ''}><summary><h4>Pointing<span>geocentric · not topocentric</span></h4></summary><dl class="kv">`
-    + txt('Sky rate', 'ro-rate') + kv('Range rate', 'ro-rdot', 'km/s') + kv('Light time', 'ro-light', 's') + kv('1σ on sky', 'ro-sigsky', '″') + kv('Parallax bound', 'ro-parallax', '°')
-    + '</dl><p class="note">Topocentric RA/Dec differ from these by up to the parallax bound.</p></details>';
+// Position and pointing in one card (user 2026-12-12), from Earth's centre or from the chosen ground site (web/site.js):
+// true range, astrometric direction (position() below); from a site Alt · Az and the sky state appear. The site field
+// takes an MPC code or "lon lat"; app.js reads it and also sets the site from a click on the globe.
+function positionCard() {
+  return '<section class="card pos"><h4>Position<span id="ro-from"></span></h4><div class="siterow"><label for="ro-site">Site</label>'
+    + '<input id="ro-site" type="text" list="mpc-stations" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="MPC code, or lon lat" aria-describedby="ro-site-note"'
+    + ' title="An MPC station code (T05), or longitude then latitude in decimal degrees, east and north positive (116.33 40.0). Empty: Earth’s centre.">'
+    + '<button type="button" data-act="site-globe" title="Go to Earth; then click the globe to set the site">Globe</button>'
+    + '<button type="button" data-act="site-clear" aria-label="Back to Earth’s centre" title="Back to Earth’s centre">×</button></div>'
+    + '<p class="note" id="ro-site-note"></p><dl class="kv">'
+    + '<div><dt>Range</dt><dd id="ro-range" class="big">—</dd><dd class="u">km</dd><dd id="ro-range-units" class="sub">—</dd></div>'
+    + '<div><dt title="Astrometric J2000 right ascension (h m s) and declination (° ′ ″), as on a star chart">RA Dec</dt><dd id="ro-radec" class="txt">—</dd></div>' + txt('Alt · Az', 'ro-altaz') + txt('Sky', 'ro-sky') + txt('Sky motion', 'ro-rate')
+    + kv('Range rate', 'ro-rdot', 'km/s') + kv('Speed', 'ro-speed', 'km/s') + kv('Moon distance', 'ro-moon', 'km') + kv('Sun angle', 'ro-elong', '°')
+    + kv('Light time', 'ro-light', 's') + kv('Sky error 1σ', 'ro-sigsky', '″') + '</dl></section>';
 }
 
 // Osculating conic, or for SE-L1/L2 targets the offset from their L point in the Sun–Earth frame; none for heliocentric.
+// Compact: 16 px rows, the explanation in the title's tooltip.
 function orbitCard(T) {
-  const c = T.cat, lunar = c.regime === 'LUNAR_ORBIT';
+  const c = T.cat, lunar = c.regime === 'LUNAR_ORBIT', body = lunar ? 'the Moon' : 'Earth';
   if (c.regime in SE_POINT) {
     const L = c.regime.replace('_', '-');
-    return card(`Distance from ${L}`, 'SE rotating', `<dl class="kv">${kv('Distance', 'ro-ld', 'km', 'big')}${kv('x · anti-Sun', 'ro-sx', 'km')}${kv('y', 'ro-sy', 'km')}${kv('z · ecliptic normal', 'ro-sz', 'km')}</dl>`
-      + `<p class="note">Offset from ${L}, x anti-sunward; a two-body Earth conic means nothing here.</p>`);
+    return `<section class="card orbit"><h4 title="Offset from ${L} in the Sun–Earth rotating frame: x away from the Sun, z along the ecliptic normal. A two-body Earth orbit means nothing here.">From ${L}<span>x away from the Sun</span></h4>`
+      + `<dl class="kv c">${kv('Distance', 'ro-ld', 'km')}${txt('x · y · z', 'ro-sxyz')}</dl></section>`;
   }
   if (c.regime === 'EARTH_NEAR_HELIO') return '';
-  return card('Osculating orbit', `${lunar ? 'Moon' : 'Earth'} · i to equator`, '<div class="two">'
-    + `<dl class="kv">${kv('a', 'ro-a', 'km')}${kv(lunar ? 'Perilune alt.' : 'Perigee', 'ro-peri', 'km')}${kv(lunar ? 'Apolune alt.' : 'Apogee', 'ro-apo', 'km')}</dl>`
-    + `<dl class="kv">${kv('e', 'ro-e')}${kv('i', 'ro-i', '°')}${kv('Period', 'ro-p', 'd')}</dl></div><dl class="kv">${kv('C3', 'ro-c3', 'km²/s²')}</dl>`
-    + `<p class="note">Two-body ${lunar ? 'Moon' : 'Earth'} conic through the state at this epoch.</p>`);
+  return `<section class="card orbit"><h4 title="Two-body orbit about ${body} through the state at this epoch; i to the equator">Osculating orbit<span>about ${body}</span></h4><div class="two">`
+    + `<dl class="kv c">${kv('a', 'ro-a', 'km')}${kv(lunar ? 'Perilune alt.' : 'Perigee', 'ro-peri', 'km')}${kv(lunar ? 'Apolune alt.' : 'Apogee', 'ro-apo', 'km')}${kv('C3 km²/s²', 'ro-c3')}</dl>`
+    + `<dl class="kv c">${kv('e', 'ro-e')}${kv('i', 'ro-i', '°')}${kv('Period', 'ro-p', 'd')}</dl></div></section>`;
 }
 
 function elementsNote(c, w) {
@@ -194,8 +195,7 @@ export function noteLines(s) {
 
 function dataCard(T, w) {
   const c = T.cat, links = (c.links || []).filter(l => /^https?:\/\//.test(l.url || '')), lines = noteLines(c.notes);
-  return `<section class="card data"><h4>Data<span id="ro-kind"></span></h4><dl class="kv">${txt('Source', 'ro-src')}${txt('Quality', 'ro-q')}`
-    + '<div><dt>Data age</dt><dd id="ro-age">—</dd><dd class="u"></dd><dd class="sub"></dd></div>' + `${kv('σ position', 'ro-sigma', 'km')}</dl>${coverage(T, w)}`
+  return `<section class="card data"><h4>Data<span id="ro-kind"></span></h4><dl class="kv c">${txt('Source', 'ro-src')}${txt('Quality', 'ro-q')}${txt('Age', 'ro-age')}</dl>${coverage(T, w)}`
     + (lines.length ? `<p class="note notes" title="${escapeHtml(c.notes)}">${lines.map(l => `<span>${escapeHtml(l)}</span>`).join('')}</p>` : '')
     + (links.length ? `<p class="note">${links.map(l => `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener">${escapeHtml(l.label || 'link')} ↗</a>`).join(' · ')}</p>` : '') + '</section>';
 }
@@ -215,44 +215,83 @@ function trackletCard(T, tracklets) {
 export function renderTarget(el, T, w, tracklets = null) {
   const n = notes(T, w.t), drawn = T.draw && T.track;
   el.innerHTML = identity(T, n) + (T.source === 'request' && T.request ? requestCard(T, w) : '')
-    + (drawn ? stateCard() + pointingCard() + orbitCard(T)
+    + (drawn ? positionCard() + orbitCard(T)
       : card(T.draw ? 'No track' : 'Listed, not drawn', '', `<p class="note">${T.draw ? `This build has no track for it${T.why ? `: ${escapeHtml(T.why)}` : '.'}` : 'No public ephemeris covers the window.'}</p>${elementsNote(T.cat, w)}`))
     + dataCard(T, w) + trackletCard(T, tracklets);
   root = el;
-  el.querySelector('details.pointing')?.addEventListener('toggle', e => {
-    try { globalThis.localStorage?.setItem(POINTING_KEY, e.target.open ? '1' : '0'); } catch { /* storage denied */ }
-    if (e.target.open) pointing(T, w, w.t);
-  });
 }
 
 const $ = id => document.getElementById(id);
 const signed = (v, digits) => fmt(v, digits).replace('-', '−');
 const put = (e, s) => { if (e && e.textContent !== s) e.textContent = s; }, set = (id, s) => put($(id), s);
 const html = (e, s) => { if (e && cache.get(e) !== s) { cache.set(e, s); e.innerHTML = s; } };
-const DASH = ['ro-range', 'ro-speed', 'ro-moon', 'ro-ra', 'ro-dec', 'ro-elong', 'ro-seleno', 'ro-a', 'ro-e', 'ro-i', 'ro-p', 'ro-peri', 'ro-apo', 'ro-c3', 'ro-ld', 'ro-sx', 'ro-sy', 'ro-sz',
-  'ro-rate', 'ro-rdot', 'ro-light', 'ro-sigsky', 'ro-parallax'];
+const DASH = ['ro-range', 'ro-speed', 'ro-moon', 'ro-radec', 'ro-elong', 'ro-altaz', 'ro-sky', 'ro-a', 'ro-e', 'ro-i', 'ro-p', 'ro-peri', 'ro-apo', 'ro-c3', 'ro-ld', 'ro-sxyz',
+  'ro-rate', 'ro-rdot', 'ro-light', 'ro-sigsky'];
+const sep = (a, b) => Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(a[0], a[1], a[2]) * Math.hypot(b[0], b[1], b[2]))))) * R2D;
+const _a = new Float64Array(6), _b = new Float64Array(6), _c = new Float64Array(6), _la = { vec: [0, 0, 0] }, _lb = { vec: [0, 0, 0] }, _l0 = { vec: [0, 0, 0] }, _ls = { vec: [0, 0, 0] };
 
-// Sky rate and position angle (east of north) of the geocentric direction between t − 60 s and t + 60 s (one-sided at a
-// coverage edge), range rate over the same step; light time, 1σ on the sky and the parallax bound at t.
-function pointing(T, w, t) {
-  if (!T.has) { for (const id of DASH.slice(-5)) set(id, '—'); return; }
-  const a = new Float64Array(6), b = new Float64Array(6), s = T.state, r = Math.hypot(s[0], s[1], s[2]);
-  let t0 = t - 60e3, t1 = t + 60e3;
-  if (!w.stateAt(T, t0, a)) { a.set(s); t0 = t; }
-  if (!w.stateAt(T, t1, b)) { b.set(s); t1 = t; }
-  const ra = Math.hypot(a[0], a[1], a[2]), rb = Math.hypot(b[0], b[1], b[2]), dt = (t1 - t0) / 1000;
-  const u = [a[0] / ra, a[1] / ra, a[2] / ra], v = [b[0] / rb, b[1] / rb, b[2] / rb], d = [v[0] - u[0], v[1] - u[1], v[2] - u[2]];
+// The site row: what the numbers are measured from, the field's text (left alone while it is being edited or holds
+// something app.js could not read: class "bad") and one line that names the site or says how to choose one.
+function siteRow(site) {
+  const inp = $('ro-site'), note = $('ro-site-note'), bad = !!inp?.classList.contains('bad');
+  if (!inp) return;
+  set('ro-from', site ? `from ${site.code || 'your site'}` : 'from Earth’s centre');
+  if (document.activeElement !== inp && !bad) { const v = site ? site.code || `${site.lon.toFixed(4)} ${site.lat.toFixed(4)}` : ''; if (inp.value !== v) inp.value = v; }
+  put(note, bad ? 'Not an MPC code or “lon lat” in decimal degrees.'
+    : site ? [site.name, lonLatText(site), site.code ? `${fmt(site.h * 1000)} m` : ''].filter(Boolean).join(' · ')
+      : 'Seen from Earth’s centre. For a site, type an MPC code or lon lat, or click the globe.');
+  note.classList.toggle('wn', bad);
+  const clear = inp.parentElement.querySelector('[data-act="site-clear"]');
+  if (clear) clear.hidden = !site;
+  for (const id of ['ro-altaz', 'ro-sky']) { const row = $(id)?.parentElement; if (row) row.hidden = !site; }
+}
+
+// Where the object is seen at tt from the site, or from Earth's centre without one: the astrometric J2000 place, as
+// plotted on a star chart and as JPL Horizons tabulates it. The object is taken one light time tau (s) earlier, and so
+// is the Earth: in that time Earth moves v⊕·tau ≈ 33 km at lunar distance (v⊕ = −the Sun's geocentric velocity), which
+// shifts the direction by up to 20″. No aberration, no refraction. null outside the track's coverage.
+function sight(T, w, tt, tau, site, st, out) {
+  if (!w.stateAt(T, tt - tau * 1000, st)) return null;
+  const sun = w.sun;
+  st[0] += sun[3] * tau; st[1] += sun[4] * tau; st[2] += sun[5] * tau;
+  if (site) return look(w.quat, site, tt, st, out);
+  const eq = equatorial(st);
+  out.vec[0] = st[0]; out.vec[1] = st[1]; out.vec[2] = st[2]; out.range = Math.hypot(st[0], st[1], st[2]); out.ra = eq.ra_deg; out.dec = eq.dec_deg;
+  return out;
+}
+
+// The Position card's numbers. Range (and the light time from it) is the true distance at this epoch from the site or
+// from Earth's centre; RA, Dec, Alt · Az and the Sun angle use the astrometric direction (sight()); sky motion and
+// range rate come from the sights at t − 60 s and t + 60 s (one-sided at a coverage edge), so from a site they include
+// the site's own rotation with the Earth.
+function position(T, w, t, site) {
+  const s = T.state, m = w.moon, sun = w.sun;
+  const range = site ? look(w.quat, site, t, s, _l0).range : Math.hypot(s[0], s[1], s[2]), tau = range / C_KMS;
+  const L = sight(T, w, t, tau, site, _c, _l0) || sight(T, w, t, 0, site, _c, _l0);
+  let sunVec = sun;
+  if (site) {
+    const S = look(w.quat, site, t, sun, _ls); sunVec = S.vec;
+    set('ro-altaz', `${L.alt < 0 ? '−' : '+'}${fmt(Math.abs(L.alt), 1)}° · ${fmt(L.az, 1)}° ${compass(L.az)}`); set('ro-sky', skyWord(L.alt, S.alt));
+  }
+  set('ro-range', fmt(range)); set('ro-range-units', radiiText(range));
+  set('ro-radec', raDecText(L.ra, L.dec));
+  set('ro-speed', fmt(Math.hypot(s[3], s[4], s[5]), 3)); set('ro-moon', fmt(Math.hypot(s[0] - m[0], s[1] - m[1], s[2] - m[2])));
+  set('ro-elong', fmt(sep(L.vec, sunVec), 1)); set('ro-light', fmt(tau, 2));
+  let t0 = t - 60e3, t1 = t + 60e3, A = sight(T, w, t0, tau, site, _a, _la), B = sight(T, w, t1, tau, site, _b, _lb);
+  if (!A) { A = L; t0 = t; }
+  if (!B) { B = L; t1 = t; }
+  const a = A.vec, b = B.vec, ra0 = A.range, rb0 = B.range, dt = (t1 - t0) / 1000;
+  const u = [a[0] / ra0, a[1] / ra0, a[2] / ra0], v = [b[0] / rb0, b[1] / rb0, b[2] / rb0], d = [v[0] - u[0], v[1] - u[1], v[2] - u[2]];
   const ang = Math.atan2(Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]), u[0] * v[0] + u[1] * v[1] + u[2] * v[2]);
   const al = Math.atan2(u[1] + v[1], u[0] + v[0]), de = Math.atan2(u[2] + v[2], Math.hypot(u[0] + v[0], u[1] + v[1]));
   const east = -Math.sin(al) * d[0] + Math.cos(al) * d[1], north = -Math.sin(de) * (Math.cos(al) * d[0] + Math.sin(al) * d[1]) + Math.cos(de) * d[2];
-  const rate = dt ? ang / dt * 60 * ARCSEC : NaN, pa = (Math.atan2(east, north) * 180 / Math.PI + 360) % 360, rdot = dt ? (rb - ra) / dt : NaN;
+  const rate = dt ? ang / dt * 60 * ARCSEC : NaN, pa = (Math.atan2(east, north) * R2D + 360) % 360, rdot = dt ? (rb0 - ra0) / dt : NaN;
   set('ro-rate', !Number.isFinite(rate) ? '—' : `${rate < 3600 ? `${fmt(rate, rate < 10 ? 2 : rate < 100 ? 1 : 0)}″` : `${fmt(rate / 3600, 2)}°`}/min · PA ${fmt(pa)}°`);
   set('ro-rdot', Number.isFinite(rdot) ? `${rdot < 0 ? '−' : '+'}${fmt(Math.abs(rdot), 3)}` : '—');
-  set('ro-light', fmt(r / C_KMS, 2));
-  const seg = T.seg, sigma = seg?.sigma?.[Math.max(0, Math.min(seg.n - 1, Math.round((t - seg.t0_ms) / 1000 / seg.step_s)))], sky = sigma / r * ARCSEC;
+  const seg = T.seg, sigma = seg?.sigma?.[Math.max(0, Math.min(seg.n - 1, Math.round((t - seg.t0_ms) / 1000 / seg.step_s)))], sky = sigma / range * ARCSEC;
   set('ro-sigsky', Number.isFinite(sky) ? fmt(sky, sky < 100 ? 1 : 0) : '—');
-  const p = Math.asin(Math.min(1, RE_KM / r)) * 180 / Math.PI;
-  set('ro-parallax', `≤ ${fmt(p, p < 1 ? 2 : 1)}`);
+  const row = $('ro-sigsky')?.parentElement;
+  if (row) row.hidden = !Number.isFinite(sky);
 }
 
 // Quality word in its colour, then what it rests on: the fit arc (the TLE span for a Bill Gray TLE, the epoch of a
@@ -265,28 +304,24 @@ function qualityHtml(T, seg, w) {
   return `<span class="q q-${q}">${q}</span> · ${p.kind === 'bgtle' ? 'TLEs' : 'fit arc'} ${day(s)} → ${day(e)}`;
 }
 
-export function updateTarget(T, w, t) {
+export function updateTarget(T, w, t, site = null) {
   const seg = T.seg, n = notes(T, t), age = dataAge(T, t), view = root?.isConnected ? root : null;
   const g = view?.querySelector('.idrow .g'), hide = view?.querySelector('[data-act="hide"]');
   if (g) g.className = glyphClass(T, isStale(T, t) || seg?.quality === 'extrap');
   if (hide) { hide.textContent = T.visible ? '◉' : '○'; hide.setAttribute('aria-pressed', T.visible); }
   if (T.draw && T.track) {
+    siteRow(site);
     if (T.has) {
-      const s = T.state, r = Math.hypot(s[0], s[1], s[2]), m = w.moon, sun = w.sun;
-      const dm = Math.hypot(s[0] - m[0], s[1] - m[1], s[2] - m[2]), eq = equatorial(s);
-      const elong = Math.acos(Math.max(-1, Math.min(1, (s[0] * sun[0] + s[1] * sun[1] + s[2] * sun[2]) / (r * Math.hypot(sun[0], sun[1], sun[2]))))) * 180 / Math.PI;
-      set('ro-range', fmt(r)); set('ro-range-units', radiiText(r)); set('ro-speed', fmt(Math.hypot(s[3], s[4], s[5]), 3)); set('ro-moon', fmt(dm));
-      set('ro-ra', angularText(eq.ra_deg, true)); set('ro-dec', angularText(eq.dec_deg)); set('ro-elong', fmt(elong, 1));
-      const lunar = T.cat.regime === 'LUNAR_ORBIT', rel = lunar || dm < 66000 ? [0, 1, 2, 3, 4, 5].map(k => s[k] - m[k]) : null;
-      set('ro-seleno', rel ? `${fmt(Math.hypot(rel[0], rel[1], rel[2]))} km · ${fmt(Math.hypot(rel[3], rel[4], rel[5]), 3)} km/s` : '— no SOI');
+      const s = T.state, m = w.moon;
+      position(T, w, t, site);
+      const lunar = T.cat.regime === 'LUNAR_ORBIT', rel = lunar ? [0, 1, 2, 3, 4, 5].map(k => s[k] - m[k]) : null;
       if (T.cat.regime in SE_POINT) {
         const L = w.lagrange.out[SE_POINT[T.cat.regime]], d = [0, 1, 2].map(k => s[k] - L[k]), R = w.frames.matrix('se', t, new Float64Array(9));
-        set('ro-ld', fmt(Math.hypot(...d))); ['ro-sx', 'ro-sy', 'ro-sz'].forEach((id, k) => set(id, signed(R[k * 3] * d[0] + R[k * 3 + 1] * d[1] + R[k * 3 + 2] * d[2])));
+        set('ro-ld', fmt(Math.hypot(...d))); set('ro-sxyz', `${[0, 1, 2].map(k => signed(R[k * 3] * d[0] + R[k * 3 + 1] * d[1] + R[k * 3 + 2] * d[2])).join(' · ')} km`);
       }
       const o = osculating(lunar ? rel : s, lunar ? GM_MOON : GM_EARTH), R0 = lunar ? RM_KM : RE_KM;
       set('ro-a', o.e < 1 ? fmt(o.a) : '—'); set('ro-e', fmt(o.e, 4)); set('ro-i', fmt(o.inclination, 2)); set('ro-p', Number.isFinite(o.period) ? fmt(o.period / 86400, 3) : '—');
       set('ro-peri', fmt(o.periapsis - (lunar ? R0 : 0))); set('ro-apo', Number.isFinite(o.apoapsis) ? fmt(o.apoapsis - (lunar ? R0 : 0)) : '—'); set('ro-c3', signed(o.c3, 3));
-      if ($('ro-rate')?.closest('details').open) pointing(T, w, t);
     } else for (const id of DASH) set(id, '—');
     if (!T.has) set('ro-range-units', 'no data at this epoch');
   }
@@ -297,13 +332,11 @@ export function updateTarget(T, w, t) {
   set('ro-kind', badge ? `${badge} · ${SOURCE_LABEL[badge] || 'other'}` : '');
   html($('ro-q'), seg ? qualityHtml(T, seg, w) : '—');
   const ageEl = $('ro-age');
-  if (ageEl) {
-    const [value, unit] = age ? durationParts(age.ms) : ['—', ''];
-    ageEl.parentElement.hidden = !!n.epoch;                         // the GP-epoch line above already gives the GP age
-    put(ageEl, value); put(ageEl.nextElementSibling, unit); put(ageEl.parentElement.lastElementChild, age ? `since ${age.label}` : '');
+  if (ageEl) {                                                      // "6.2 d since retrieved · ±1.2 km"; the GP-epoch line above already gives a GP's age
+    const i = seg ? Math.max(0, Math.min(seg.n - 1, Math.round((t - seg.t0_ms) / 1000 / seg.step_s))) : -1, sigma = seg?.sigma?.[i];
+    const parts = [age && !n.epoch ? `${durationText(age.ms)} since ${age.label}` : '', Number.isFinite(sigma) ? `±${fmt(sigma, 1)} km (1σ)` : ''].filter(Boolean);
+    ageEl.parentElement.hidden = !parts.length; put(ageEl, parts.join(' · '));
   }
-  const i = seg ? Math.max(0, Math.min(seg.n - 1, Math.round((t - seg.t0_ms) / 1000 / seg.step_s))) : -1;
-  set('ro-sigma', seg?.sigma ? fmt(seg.sigma[i], 1) : '—');
   const tick = $('ro-covbar')?.querySelector('.ep');
   if (tick) tick.style.left = `${pct(t, w).toFixed(2)}%`;
 }

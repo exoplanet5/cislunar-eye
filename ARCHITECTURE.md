@@ -16,6 +16,25 @@
 
 ---
 
+## Amendment of 2026-12-12 (overrides the body and the earlier amendments where they conflict)
+
+- **AM16. Inspector and legend redesign (2026-12-12).** Your decisions:
+  - **Trails:** two line styles only, solid behind the object and dashed ahead. The shader no longer dims GP or fit
+    spans or dots extrapolated ones (§9.4 table, V2); the timeline band and the Data card carry the source.
+  - **Legend:** no extrap, GP or Sun 0° terminator key (the terminator stays on the globe); the derelict key shows only
+    while a dimmed derelict is on view. The mouse hint beside the legend is gone (the `?` help keeps it).
+  - **Inspector:** Geocentric state and Pointing are one **Position** card; the Selenocentric row and the parallax
+    bound are gone; RA Dec is one line in the Chang'e 6 page's format. The card measures from Earth's centre, or from
+    a **ground site** (`web/site.js`): an MPC code or "lon lat" typed in the card, or a click on the globe with a
+    target selected. From a site it adds Alt · Az and the sky state; no all-sky or altitude views. Osculating orbit
+    and Data are compact (16 px rows, notes in tooltips).
+  - **Astrometric direction:** RA Dec retards the object by the light time in the Sun-centred frame (object and Earth
+    both one light time earlier; the Sun's geocentric velocity gives Earth's). Retarding only the geocentric state
+    leaves the direction up to 20″ from the Horizons astrometric place.
+  - **Stations:** `web/assets/mpc_stations.json` (committed; `make stations`) is inlined as `#station-data`.
+  - **Catalog:** TESS is listed with the cislunar HEOs; the Vela 4 Titan 3C Transtage and XMM-Newton take their orbit
+    from Space-Track GP, not from Horizons' TLE-based solutions (`catalog/overrides.tsv`).
+
 ## Amendment of 2026-12-05 (overrides the body and the earlier amendments where they conflict)
 
 - **AM15. Target list review.** Your decisions:

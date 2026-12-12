@@ -12,7 +12,7 @@ const three = pathToFileURL(path.join(root, 'web/vendor/three/three.module.min.j
 register(`data:text/javascript,export function resolve(s, c, n) { if (s === 'three') return { url: ${JSON.stringify(three)}, shortCircuit: true }; return n(s, c); }`);
 const THREE = await import('three');
 const { Trails, GAIN, FAR_CAP } = await import('../web/scene/trails.js');
-const { DASH_PX, DASH, dashUnit, pxPerUnit, MIN_FORESHORTEN, STYLE } = await import('../web/scene/trailMaterial.js');
+const { DASH_PX, DASH, dashUnit, pxPerUnit, MIN_FORESHORTEN, STYLE, trailMaterial } = await import('../web/scene/trailMaterial.js');
 const { targetStyle, extent, spriteSize, SHAPE, SIZE, SDF } = await import('../web/scene/markers.js');
 const { defaultTrail } = await import('../web/model.js');
 const { sampleTrack, RE_KM } = await import('../web/states.js');
@@ -216,7 +216,10 @@ test('dash unit (C1): px per scene unit from the projection, cycles within DASH_
   // Neighbours with k inside one half octave share the unit (a continuous phase); the patterns' lit fractions.
   assert.equal(dashUnit(2 ** 6.26), dashUnit(2 ** 6.74));
   assert.ok(dashUnit(2 ** 6.76) < dashUnit(2 ** 6.74));
-  assert.ok(DASH.future[1] > .5 && DASH.extrap[0] === .5 && DASH.extrap[1] / DASH.extrap[0] === .5);
+  // user 2026-12-12: one dash pattern (the future); the segment's quality no longer styles the line
+  assert.ok(DASH.future[1] > .5); assert.deepEqual(Object.keys(DASH), ['future']);
+  const frag = trailMaterial(null).fragmentShader;
+  assert.doesNotMatch(frag, /style ==|vStyle \+/, 'no per-quality alpha or dash in the fragment shader');
 });
 
 test('marker styles (V4): hollow only for stale or extrapolated, derelict dim, sizes and ≥ 1.5 px shape extents', () => {

@@ -52,3 +52,7 @@ astron	tier	2	user 2026-12-05: Astron and its R/B off by default
 astron-proton-blok-dm-stage	tier	2	user 2026-12-05: Astron and its R/B off by default
 chandrayaan-3-propulsion-module	tier	3	user 2026-12-05: left cislunar space; the extrapolation of the 2026-08-11 fit is 136-170 Mkm from Earth in the 2026-11-21 window, beyond 0.05 AU, no return
 chimera-geo-1	tier	3	user 2026-12-05: left cislunar space; the extrapolation of the TLE fit ending 2025-12-31 is 74-76 Mkm from Earth in the 2026-11-21 window, beyond 0.05 AU, no return
+vela-4-titan-3c-transtage-10	ephem_skip	horizons	user 2026-12-12: orbit from Space-Track GP; Horizons -102770 is itself TLE-based
+xmm-newton	ephem_skip	horizons	user 2026-12-12: orbit from Space-Track GP; Horizons -125989 is itself TLE-based
+tess	regime	CISLUNAR_HEO	user 2026-12-12: listed with the cislunar HEOs (2:1 lunar-resonant HEO, apogee 367 000 km)
+tess	group	Cislunar HEO (apogee ≥ 100 000 km)	follows the regime override

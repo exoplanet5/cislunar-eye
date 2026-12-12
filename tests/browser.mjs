@@ -607,7 +607,14 @@ async function fixture() {
   await page.waitForTimeout(150);
   const ft = await ev(page, () => { const c = window.__cle, T = c.world.byId.get('fx-lunar-2h'); return { scene: T.scene.length(), sel: c.state.selected,
     range: document.getElementById('ro-range')?.textContent, q: document.getElementById('ro-q')?.textContent, a: document.getElementById('ro-a')?.textContent,
-    src: document.getElementById('ro-src')?.textContent, seleno: document.getElementById('ro-seleno')?.textContent, url: location.href }; });
+    src: document.getElementById('ro-src')?.textContent, url: location.href,
+    gone: ['ro-seleno', 'ro-parallax', 'ro-ra', 'ro-dec'].filter(id => document.getElementById(id)).concat([...document.querySelectorAll('#readout details.pointing')].map(() => 'details.pointing')),
+    cards: [...document.querySelectorAll('#readout .card h4')].map(h => h.firstChild.textContent), radec: document.getElementById('ro-radec')?.textContent,
+    from: document.getElementById('ro-from')?.textContent, siteRows: ['ro-altaz', 'ro-sky'].map(id => document.getElementById(id)?.parentElement.hidden) }; });
+  // user 2026-12-12: one Position card (no Selenocentric row, no separate Pointing card), RA Dec on one line, geocentric by default
+  assert.deepEqual(ft.gone, [], `removed rows still in the Inspector: ${ft.gone}`);
+  assert.deepEqual(ft.cards, ['Position', 'Osculating orbit', 'Data'], JSON.stringify(ft.cards));
+  assert.ok(/^\d\d \d\d \d\d\.\d\s[+−]\d\d \d\d \d\d$/.test(ft.radec) && /Earth’s centre/.test(ft.from) && ft.siteRows.every(Boolean), JSON.stringify(ft));
   assert.ok(ft.scene < 1e-9 && ft.sel === 'fx-lunar-2h' && /\d/.test(ft.range) && /^pred|^ref/.test(ft.q) && /horizons/.test(ft.src), JSON.stringify(ft));
   const a = Number(ft.a.replace(/,/g, '')), a2h = Math.cbrt(4902.800118 * (7200 / 2 / Math.PI) ** 2);
   assert.ok(Math.abs(a - a2h) < 1, `lunar a ${ft.a} vs ${a2h}`);
@@ -867,6 +874,60 @@ async function fixture() {
   assert.deepEqual({ frame: st.frame, sel: st.sel, t: st.t, view: st.view }, { frame: 'em', sel: 'fx-dro', t: Date.parse('2026-10-25T06:00:00Z'), view: 'wide' });
   assert.ok(st.chips.t2 && /view=wide/.test(href) && !/cam=/.test(href) && st.d > 500, `${new URL(href).search} → camera ${st.d.toFixed(0)} R⊕`);
   ok('URL round trip', new URL(href).search.slice(0, 120));
+  await page.context().close();
+
+  // Ground site (user 2026-12-12): the Position card measures from Earth's centre until its Site field gets an MPC code
+  // or "lon lat", or the globe is clicked while a target is selected; then it points from the site (Alt · Az, sky state),
+  // the site travels in the URL and × returns to Earth's centre. The derelict legend key shows only while a dimmed
+  // derelict is on view.
+  page = await open(file, `?t=${NOW}&sel=fx-heo`);
+  {
+    const read = () => ev(page, () => { const c = window.__cle, s = c.state.site, id = x => document.getElementById(x); return { site: s && { code: s.code, lon: s.lon, lat: s.lat }, from: id('ro-from').textContent,
+      note: id('ro-site-note').textContent, altaz: id('ro-altaz').textContent, sky: id('ro-sky').textContent, rows: ['ro-altaz', 'ro-sky'].map(x => id(x).parentElement.hidden), range: id('ro-range').textContent,
+      radec: id('ro-radec').textContent, bad: id('ro-site').classList.contains('bad'), value: id('ro-site').value, url: location.href, clear: document.querySelector('[data-act="site-clear"]').hidden, opts: id('mpc-stations').children.length }; });
+    const type = async text => { await page.locator('#ro-site').fill(text); await page.locator('#ro-site').press('Enter'); await page.locator('#ro-site').blur(); await settle(page); await page.waitForTimeout(700); return read(); };
+    const g0 = await read();
+    assert.ok(g0.site === null && /Earth’s centre/.test(g0.from) && g0.rows.every(Boolean) && g0.clear && !/site=/.test(g0.url), JSON.stringify(g0));
+    const s1 = await type('T05');
+    assert.ok(s1.site?.code === 'T05' && Math.abs(s1.site.lon + 156.257) < 1e-3 && Math.abs(s1.site.lat - 20.7076) < 1e-3 && /from T05/.test(s1.from) && /Haleakala/.test(s1.note) && !s1.rows.some(Boolean)
+      && /^[+−]\d+\.\d° · \d+\.\d° [NESW]+$/.test(s1.altaz) && /horizon|up, /.test(s1.sky) && s1.range !== g0.range && s1.radec !== g0.radec && /[?&#]site=T05(&|$)/.test(s1.url) && !s1.clear && s1.opts > 2000, JSON.stringify(s1));
+    const s2 = await type('116.33 40.0');
+    assert.ok(!s2.site.code && Math.abs(s2.site.lon - 116.33) < 1e-9 && Math.abs(s2.site.lat - 40) < 1e-9 && /your site/.test(s2.from) && /116\.330°E 40\.000°N/.test(s2.note) && /site=116\.3300,40\.0000/.test(s2.url), JSON.stringify(s2));
+    const s3 = await type('nowhere');
+    assert.ok(s3.bad && s3.value === 'nowhere' && Math.abs(s3.site.lon - 116.33) < 1e-9 && /Not an MPC code/.test(s3.note), JSON.stringify(s3));
+    // the globe: a click on it (clear of any marker) sets the site to the place under the pointer; a double click does not
+    await ev(page, () => window.__cle.preset('earth', 0)); await settle(page);
+    const at = await ev(page, () => {
+      const c = window.__cle, el = document.querySelector('#scene canvas').getBoundingClientRect(), p = c.bodies.earth.position.clone().project(c.camera), r = c.state.earthPx;
+      for (const [dx, dy] of [[0, 0], [.4, 0], [-.4, 0], [0, .4], [0, -.4], [.3, .3], [-.3, -.3]]) {
+        const x = (p.x + 1) / 2 * el.width + dx * r, y = (1 - p.y) / 2 * el.height + dy * r, g = c.pick(x, y) === 'earth' && c.globeSite(x, y);
+        if (g) return { x: el.left + x, y: el.top + y, lon: g.lon, lat: g.lat, px: r };
+      }
+      return { px: r };
+    });
+    assert.ok(at.px >= 24 && Number.isFinite(at.lon), `no free point on the globe to click: ${JSON.stringify(at)}`);
+    await page.mouse.dblclick(at.x, at.y); await page.waitForTimeout(500); await settle(page);
+    const s4 = await read();
+    assert.ok(Math.abs(s4.site.lon - 116.33) < 1e-9, `a double click (fly to Earth) must not move the site: ${JSON.stringify(s4.site)}`);
+    await ev(page, () => window.__cle.preset('earth', 0)); await settle(page);
+    await page.mouse.click(at.x, at.y); await page.waitForTimeout(500); await settle(page); await page.waitForTimeout(700);
+    const s5 = await read();
+    assert.ok(Math.abs(s5.site.lon - at.lon) < 1e-6 && Math.abs(s5.site.lat - at.lat) < 1e-6 && !s5.bad && new RegExp(`site=${at.lon.toFixed(4)},${at.lat.toFixed(4)}`).test(s5.url), JSON.stringify({ at, s5 }));
+    const ring = await ev(page, () => { const c = window.__cle, m = c.markers, i = m.count - 1; return { size: m.style[i * 4], shape: m.style[i * 4 + 1], alpha: m.style[i * 4 + 3], d: Math.hypot(m.position[i * 3] - c.bodies.earth.position.x, m.position[i * 3 + 1] - c.bodies.earth.position.y, m.position[i * 3 + 2] - c.bodies.earth.position.z) }; });
+    assert.ok(ring.alpha === 1 && ring.shape === 4 && Math.abs(ring.d - 1.004) < 1e-3, `site ring on the globe: ${JSON.stringify(ring)}`);
+    await parkMouse(page);
+    await shot(page, 'fixture-site');
+    await page.locator('[data-act="site-clear"]').click(); await settle(page); await page.waitForTimeout(700);
+    const s6 = await read();
+    assert.ok(s6.site === null && /Earth’s centre/.test(s6.from) && s6.rows.every(Boolean) && s6.range === g0.range && s6.radec === g0.radec && !/site=/.test(s6.url) && s6.value === '', JSON.stringify(s6));
+    ok('ground site', `T05 ${s1.altaz} (${s1.sky}); lon lat "${s2.value}"; "nowhere" refused; globe click → ${at.lon.toFixed(2)}°, ${at.lat.toFixed(2)}° with its ring; × back to Earth's centre`);
+    const key = () => ev(page, () => !document.querySelector('[data-legend="derelict"]').hidden);
+    const k0 = await key();
+    await ev(page, () => window.__cle.setVisible('fx-derelict', false)); await settle(page); await page.waitForTimeout(700);
+    const k1 = await key();
+    assert.ok(k0 && !k1, `derelict legend key: ${k0} with FX-DEREL on view, ${k1} without`);
+    ok('derelict legend key', 'shown with FX-DEREL on view, gone once it is hidden');
+  }
   await page.context().close();
 
   // Phone layout (V13: opens on the Earth–Moon framing, legend chip, label cap 16)
@@ -1193,10 +1254,9 @@ async function dist() {
     // no tracklet bead of an off-screen target on screen (beads follow the drawn trail window)
     const bd = await beadsOnScreen(page);
     assert.deepEqual(bd.offTarget, [], `beads of off-screen targets on screen: ${JSON.stringify(bd.out)}`);
-    // the short mouse hint between 981 and 1600 px
-    const hint = await ev(page, () => ({ long: getComputedStyle(document.querySelector('.hint-long')).display, short: getComputedStyle(document.querySelector('.hint-short')).display, text: document.querySelector('.hint-short').textContent }));
-    assert.ok(hint.long === 'none' && hint.short !== 'none', JSON.stringify(hint));
-    ok('dist opening view', `Earth ${v.earthPx.toFixed(1)} px, Moon ${v.moonPx.toFixed(0)} px out, lunar orbit ${mo.px.toFixed(0)} px wide (${(mo.frac * 100).toFixed(0)} % of the scene; trail ${ms.span.toFixed(0)}°), ${v.labels.length} labels, EM glyphs hidden, chevrons ${v.chevrons.join(', ') || 'none'}; beads ${bd.shown}/${bd.total} in their trail windows, ${Object.keys(bd.out).length} targets with beads on screen; hint "${hint.text}"`);
+    // no mouse hint line beside the legend (user 2026-12-12); the ? help keeps it
+    assert.equal(await ev(page, () => document.querySelectorAll('#scene-hint, .hint-long, .hint-short').length), 0, 'the drag / scroll hint is gone');
+    ok('dist opening view', `Earth ${v.earthPx.toFixed(1)} px, Moon ${v.moonPx.toFixed(0)} px out, lunar orbit ${mo.px.toFixed(0)} px wide (${(mo.frac * 100).toFixed(0)} % of the scene; trail ${ms.span.toFixed(0)}°), ${v.labels.length} labels, EM glyphs hidden, chevrons ${v.chevrons.join(', ') || 'none'}; beads ${bd.shown}/${bd.total} in their trail windows, ${Object.keys(bd.out).length} targets with beads on screen`);
   }
   await dashCheck(page, ' (dist)', 12);                  // tier 1 is 25 targets since 2026-12-05 (15 dashed on screen)
   let cc = await chevronClash(page);

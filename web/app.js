@@ -5,6 +5,7 @@ import { World, DAY } from './model.js';
 import { FRAMES, apply } from './frames.js';
 import { LAGRANGE } from './lagrange.js';
 import { RE_KM } from './states.js';
+import { Stations, parseSite, siteKey, siteAt } from './site.js';
 import { StellarBackground } from './sky.js';
 import { SKY_STYLE } from './sky-style.js';
 import { Trails } from './scene/trails.js';
@@ -47,7 +48,10 @@ const VIEWS = ['em', 'wide', 'earth', 'moon', 'l1', 'l2'];          // 'em' (the
 const KEY_FRAMES = ['se', 'eci', 'em'];                             // keys 1 2 3
 const SHORT_FRAME = { se: 'SE rot', eci: 'ECI', em: 'EM rot' };
 const RATE = Object.fromEntries(SPEEDS.map(([v, label]) => [v, label.replace(' / ', '/')]));   // pill: "▶ 1 h/s"
-const state = { frame: FRAMES[url.frame] ? url.frame : 'se', trail: url.trail in TRAILS ? url.trail : 'auto', selected: null, focus: 'earth', hovered: null, view: null, moonDistPx: 0 };
+const state = { frame: FRAMES[url.frame] ? url.frame : 'se', trail: url.trail in TRAILS ? url.trail : 'auto', selected: null, focus: 'earth', hovered: null, view: null, moonDistPx: 0,
+  site: null };                                                           // the ground site of the Position card (web/site.js); null = Earth's centre
+const stations = new Stations(JSON.parse($('station-data')?.textContent || 'null'));
+const SITE_KEY = 'cle.site', GLOBE_PICK_PX = 24;                          // a click sets the site only on a globe at least this many px in radius
 W.frame = state.frame;
 const clock = new Clock(W.t0, W.t1, W.now);
 if (url.t && Number.isFinite(Date.parse(url.t))) clock.set(Date.parse(url.t)); else clock.setLive(true);
@@ -270,7 +274,7 @@ function trailParams() {
 }
 
 function ensureMarkers() {
-  const need = W.targets.length + 2;
+  const need = W.targets.length + 3;                                       // + Earth, Moon and the ground site
   if (markers && markers.capacity >= need) return;
   if (markers) { markers.points.removeFromParent(); markers.points.geometry.dispose(); markers.material.dispose(); }
   markers = new PointLayer(need + 16); scene.add(markers.points);
@@ -278,7 +282,7 @@ function ensureMarkers() {
 }
 
 const sv = (p, out) => out.set((p[0] - focusKm[0]) / RE_KM, (p[2] - focusKm[2]) / RE_KM, -(p[1] - focusKm[1]) / RE_KM);
-const _v = new THREE.Vector3(), _w = new THREE.Vector3(), MOON_C = new THREE.Color(token('--moon')), RING_C = new THREE.Color(token('--ink')), EARTH_C = RING_C;
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _s = new THREE.Vector3(), SITE_C = new THREE.Color(token('--accent-soft')), MOON_C = new THREE.Color(token('--moon')), RING_C = new THREE.Color(token('--ink')), EARTH_C = RING_C;
 function pixelRadius(center, radius) {
   const h = $('scene').clientHeight, d = camera.position.distanceTo(center);
   return h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * Math.tan(Math.asin(Math.min(1, radius / d)));
@@ -305,6 +309,14 @@ function updateScene() {
   // under 2 px the filled 7 px dot.
   markers.set(n++, bodies.earth.position.toArray(), EARTH_C, earthPx < 2 ? 7 : 2 * earthPx + 6, SHAPE.circle, earthPx >= 2, earthPx < 8 ? .8 : 0);
   markers.set(n++, bodies.moon.position.toArray(), MOON_C, 6, SHAPE.circle, false, moonPx < 2 ? 1 : 0);
+  // The ground site: a ring on the globe where the texture shows it (the sphere's latitude is the geodetic one), hidden
+  // behind the limb by the depth test and while Earth is too small to carry it.
+  const gs = state.site, showSite = !!gs && earthPx >= 12;
+  if (showSite) {
+    const la = gs.lat * Math.PI / 180, lo = gs.lon * Math.PI / 180;
+    _s.set(Math.cos(la) * Math.cos(lo), Math.sin(la), -Math.cos(la) * Math.sin(lo)).multiplyScalar(1.004).applyQuaternion(bodies.earth.quaternion).add(bodies.earth.position);
+  }
+  markers.set(n++, showSite ? _s.toArray() : [0, 0, 0], SITE_C, 11, SHAPE.ring, true, showSite ? 1 : 0);
   markers.commit(n, pr);
   state.earthPx = earthPx; state.moonPx = moonPx;
   const e = _v.copy(bodies.earth.position).project(camera), m = _w.copy(bodies.moon.position).project(camera);
@@ -485,7 +497,8 @@ function tooltip(id, x, y) {
   if (!id) { el.hidden = true; return; }
   if (!T) {
     const i = LAGRANGE.findIndex(L => L.key === id), note = i < 0 ? '' : `${rangeText(Math.hypot(...W.lagrange.out[i]))} from Earth · ${LAGRANGE[i].system === 'se' ? 'nearly stationary in the Sun–Earth frame' : 'co-moves with the Moon'}`;
-    el.innerHTML = `<b>${id === 'earth' ? 'Earth' : id === 'moon' ? 'Moon' : id}</b>${note ? `<p class="fine">${note}</p>` : ''}<p class="fine">double-click to focus</p>`;
+    const site = id === 'earth' && state.selected && state.earthPx >= GLOBE_PICK_PX ? '<p class="fine">click to set the ground site</p>' : '';
+    el.innerHTML = `<b>${id === 'earth' ? 'Earth' : id === 'moon' ? 'Moon' : id}</b>${note ? `<p class="fine">${note}</p>` : ''}${site}<p class="fine">double-click to focus</p>`;
   } else {
     el.innerHTML = readout.targetTip(T, clock.t);
   }
@@ -503,7 +516,7 @@ function ui(force = false) {
   $('timeline').value = String((t - W.t0) / 1000); $('timeline').setAttribute('aria-valuetext', `${utc(t)} UTC`);
   $('track').style.setProperty('--p', ((t - W.t0) / (W.t1 - W.t0)).toFixed(4));
   inspectorUI(force);
-  if (force || performance.now() - lastList > 500) { list.refresh(t); lookup.refresh(); countsUI(); lastList = performance.now(); }
+  if (force || performance.now() - lastList > 500) { list.refresh(t); lookup.refresh(); countsUI(); legendUI(); lastList = performance.now(); }
   peekUI(); frameUI();
 }
 
@@ -562,7 +575,7 @@ function inspectorUI(force) {
     if (act !== null) { const b = act && ro.querySelector(`[data-act="${act}"]`); (b && !b.disabled && !ro.hidden ? b : $(TABS[tab][0])).focus(); }
     tabsUI(); ticks();
   }
-  if (T) readout.updateTarget(T, W, t);
+  if (T) readout.updateTarget(T, W, t, state.site);
   if (situationDirty) { readout.renderSituation($('situation'), W, situationApp, t); situationDirty = false; lastSituation = now; }
   else if (tab === 'situation' && (force || now - lastSituation > 1000)) { readout.updateSituation?.($('situation'), W, situationApp, t); lastSituation = now; }
 }
@@ -600,8 +613,41 @@ function peekUI() {
   text(el.querySelector('.rg'), T.has ? rangeText(Math.hypot(T.state[0], T.state[1], T.state[2])) : '—');
 }
 
-// Legend entries (ui/legend.js) follow their layer: tracklets, sight lines, GEO · Moon distance rings.
-function legendUI() { legendRows($('legend'), layers); }
+// Legend entries (ui/legend.js) show while something uses them: tracklets, sight lines and GEO · Moon distance rings
+// with their layers; the derelict dot while a derelict is on view with its dimmed marker (a stale or extrapolated one
+// is drawn hollow instead: markers.targetStyle).
+function legendUI() {
+  const t = clock.t;
+  legendRows($('legend'), { ...layers, derelict: W.targets.some(T => isVisible(T) && T.has && T.cat.status === 'derelict' && T.seg.quality !== 'extrap' && !readout.isStale(T, t)) });
+}
+
+// ---------- ground site (web/site.js) ----------
+// The Position card measures from Earth's centre, or from this site once one is set: an MPC code or "lon lat" typed in
+// the card's field, or a click on the globe while a target is selected. Kept in the URL (site=T05 or site=lon,lat) and
+// in localStorage.
+function setSite(site, { save = true } = {}) {
+  state.site = site || null;
+  $('ro-site')?.classList.remove('bad');
+  if (save) { try { if (state.site) store?.setItem(SITE_KEY, siteKey(state.site)); else store?.removeItem(SITE_KEY); } catch { /* storage denied */ } }
+  dirty = forceUI = true; saveURL();
+}
+function siteInput(el) {
+  const site = parseSite(el.value, stations);
+  if (site === undefined) { el.classList.add('bad'); dirty = forceUI = true; return; }   // the card's note says why (readout.siteRow)
+  setSite(site);
+}
+// The place under a click on the globe: the sphere's longitude and latitude there are the texture's (geodetic).
+const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2();
+let globeTimer = 0;
+function globeSite(x, y) {
+  const w = $('scene').clientWidth, h = $('scene').clientHeight;
+  bodies.earth.updateMatrixWorld();
+  _ray.setFromCamera(_ndc.set(x / w * 2 - 1, 1 - y / h * 2), camera);
+  const hit = _ray.intersectObject(bodies.earth, false)[0];
+  if (!hit) return null;
+  const p = bodies.earth.worldToLocal(hit.point.clone()).normalize();      // Earth-fixed in the scene basis (X, Z, −Y)
+  return siteAt(Math.atan2(-p.z, p.x) * 180 / Math.PI, Math.asin(Math.max(-1, Math.min(1, p.y))) * 180 / Math.PI);
+}
 function legendOpen(open) {
   $('legend').classList.toggle('open', open); $('legend-toggle').setAttribute('aria-expanded', String(open));
   $('legend-toggle').textContent = open ? 'Legend ▾' : 'Legend ▴';
@@ -676,6 +722,7 @@ function banner() {
 function saveURL() {
   const c = camera?.position;
   writeState({ t: clock.live ? null : iso(clock.t), frame: state.frame, focus: state.focus === 'earth' ? pendingFocus : state.focus, sel: state.selected ?? pendingSel,
+    site: siteKey(state.site) || null,
     layers: Object.keys(LAYERS).filter(k => layers[k]), tiers: Object.keys(chips).filter(k => chips[k]), trail: state.trail === 'auto' ? null : state.trail,
     view: state.view, cam: c && !state.view ? [c.x, c.y, c.z].map(x => +x.toPrecision(5)) : null, neocp: lookup?.designations.length ? lookup.designations : null,
     helper: url.helper });                                                 // ?helper= (spec A3) survives the rewrite
@@ -781,6 +828,13 @@ function wireUI() {
     else if (regime) { revealLeft(); list.scrollToRegime(regime); }
     else if (id && W.byId.has(id)) { select(id); sheetDone(); }
   });
+  // The Position card's site field: Enter or leaving it applies the text; picking a station from the list applies at once.
+  $('readout').addEventListener('change', e => { if (e.target.id === 'ro-site') siteInput(e.target); });
+  $('readout').addEventListener('input', e => {
+    if (e.target.id !== 'ro-site') return;
+    if (e.target.classList.contains('bad')) { e.target.classList.remove('bad'); dirty = forceUI = true; }
+    if (e.inputType !== 'insertText' && !/^delete/.test(e.inputType || 'x') && stations.site(e.target.value.trim())) siteInput(e.target);
+  });
   $('state-panel').addEventListener('keydown', e => {                       // Situation rows that are not buttons
     const row = e.target.closest?.('[data-id],[data-regime],[data-neocp]');
     if ((e.key === 'Enter' || e.key === ' ') && row && !row.matches('button,a')) { e.preventDefault(); row.click(); }
@@ -851,6 +905,8 @@ function inspectorAction(act, id) {
   const T = W.byId.get(id);
   if (act === 'prev' || act === 'next') step(act === 'next' ? 1 : -1);
   else if (act === 'deselect') select(null);
+  else if (act === 'site-clear') setSite(null);
+  else if (act === 'site-globe') { preset('earth'); sheetDone(); }          // then a click on the globe sets the site
   else if (!T) return;
   else if (act === 'fly') { focusOn(id); sheetDone(); }
   else if (act === 'hide') setVisible(id, !T.visible);
@@ -937,10 +993,15 @@ function setupScene() {
   el.addEventListener('pointerup', e => {
     const click = press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5 && performance.now() - press.t < 600; press = null;
     if (!click) return;
-    const r = el.getBoundingClientRect(), id = pick(e.clientX - r.left, e.clientY - r.top);
+    const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, id = pick(x, y);
     if (id && W.byId.has(id)) select(id);
+    else if (id === 'earth' && state.selected && state.earthPx >= GLOBE_PICK_PX) {   // the ground site; a double click (fly to Earth) takes it back
+      const site = globeSite(x, y);
+      clearTimeout(globeTimer);
+      if (site) globeTimer = setTimeout(() => setSite(site), 280);
+    }
   });
-  el.addEventListener('dblclick', e => { const r = el.getBoundingClientRect(), id = pick(e.clientX - r.left, e.clientY - r.top); if (id) focusOn(id); });
+  el.addEventListener('dblclick', e => { clearTimeout(globeTimer); const r = el.getBoundingClientRect(), id = pick(e.clientX - r.left, e.clientY - r.top); if (id) focusOn(id); });
   el.addEventListener('pointermove', e => {
     const r = el.getBoundingClientRect(); hoverAt = [e.clientX - r.left, e.clientY - r.top];
     if (hoverQueued) return; hoverQueued = true;
@@ -1014,6 +1075,9 @@ async function main() {
   }
   marks = new timelineUI.TimelineMarks($('timeline-marks'), { t0: W.t0, t1: W.t1, now: W.now });
   pendingSel = url.sel?.startsWith('req-') && !W.byId.has(url.sel) ? url.sel : null;   // taken back when its request is redrawn
+  let savedSite = null; try { savedSite = store?.getItem(SITE_KEY); } catch { /* storage denied */ }
+  setSite(parseSite((url.site ?? savedSite ?? '').replace(',', ' '), stations) || null, { save: false });
+  setTimeout(() => { $('mpc-stations').innerHTML = stations.list.map(s => `<option value="${s[0]}" label="${escapeHtml(s[4])}">`).join(''); }, 0);
   startLookup();
   list.render();
   if (url.sel && !pendingSel) select(url.sel);
@@ -1023,6 +1087,7 @@ async function main() {
 }
 
 window.__cle = { state, layers, chips, clock, world: W, select, setFrame, setChip, setVisible, focusOn, preset, setTime, setTab, isVisible, probe, pick, screenAt, helpUI,
+  setSite, globeSite, stations, parseSite,
   addRequested, removeRequested, overlays: { lagrangeVisibility },                // test hooks for the camera, overlay and request contracts
   cam: { focusDistance: (id, frame = state.frame) => cam.focusDistance(W.byId.get(id) || id, frame, view()), tweenTo: (dir, dist, ms) => camTween.tweenTo(dir, dist, ms), get tween() { return camTween; } },
   get ready() { return renderReady && !!list; }, get camera() { return camera; }, get controls() { return controls; }, get sky() { return sky; },

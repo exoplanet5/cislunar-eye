@@ -3,13 +3,13 @@ import { LD_KM, RE_KM } from '../states.js';
 export const fmt = (value, digits = 0) => Number.isFinite(value)
   ? value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }) : '—';
 
-export function angularText(degrees, rightAscension = false) {
-  const sign = degrees < 0 ? '−' : '+';
-  let total = Math.round(Math.abs(degrees) / (rightAscension ? 15 : 1) * 36000) / 10;
-  if (rightAscension) total %= 86400;
-  const major = Math.floor(total / 3600), minute = Math.floor(total / 60) % 60, second = (total % 60).toFixed(1).padStart(4, '0');
-  return rightAscension ? `${String(major).padStart(2, '0')}h${String(minute).padStart(2, '0')}m${second}s`
-    : `${sign}${String(major).padStart(2, '0')}°${String(minute).padStart(2, '0')}′${second}″`;
+// RA and Dec on one line, as the Chang'e 6 page writes them: "19 38 18.9  −56 45 33" (h m s to 0.1 s, ° ′ ″ to 1″).
+const p2 = n => String(n).padStart(2, '0');
+export function raDecText(raDeg, decDeg) {
+  if (!Number.isFinite(raDeg) || !Number.isFinite(decDeg)) return '—';
+  let s = Math.round((((raDeg % 360) + 360) % 360) / 15 * 36000) / 10; if (s >= 86400) s -= 86400;
+  const h = Math.floor(s / 3600), m = Math.floor((s - h * 3600) / 60), d = Math.round(Math.abs(decDeg) * 3600);
+  return `${p2(h)} ${p2(m)} ${(s - h * 3600 - m * 60).toFixed(1).padStart(4, '0')}\u2002${decDeg < 0 ? '−' : '+'}${p2(Math.floor(d / 3600))} ${p2(Math.floor(d % 3600 / 60))} ${p2(d % 60)}`;
 }
 
 export const utc = t => new Date(t).toISOString().slice(0, 19).replace('T', ' ');

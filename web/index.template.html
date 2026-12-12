@@ -217,21 +217,18 @@ body.no-left #controls-panel,body.no-right #state-panel{display:none}
 .legend b{color:var(--ink);font-weight:400}
 .legend .dimb,.glyphs .dimb{opacity:.55;font-style:normal}
 .lg-line{display:inline-block;width:18px;border-top:1.5px solid var(--dim)}
-.lg-line.dash{border-top-style:dashed;border-top-width:1px}.lg-line.dot{border-top-style:dotted;border-top-width:2px;opacity:.85}.lg-line.dim{opacity:.55}
+.lg-line.dash{border-top-style:dashed;border-top-width:1px}
 .lg-line.sun{border-color:var(--sun)}.lg-line.sight{border-color:var(--sightline);opacity:.6}
 .lg-ring{display:inline-block;width:9px;height:9px;margin:0 2px;border:1px solid var(--dim);border-radius:50%;opacity:.7}
 .lg-trk{display:inline-block;width:18px;height:6px;background:radial-gradient(circle,var(--bead) 0 2px,transparent 2.5px) 0 50%/6px 6px no-repeat,radial-gradient(circle,var(--bead) 0 2px,transparent 2.5px) 100% 50%/6px 6px no-repeat,linear-gradient(var(--hairline),var(--hairline)) 50% 50%/100% 1px no-repeat}
 .lg-lp{display:inline-block;width:7px;height:7px;margin:0 2px;border:1.3px solid var(--lagrange);transform:rotate(45deg);background:radial-gradient(circle,var(--lagrange) 0 1.1px,transparent 1.4px)}
-.strip-right{display:grid;grid-template-rows:14px 14px;justify-items:end}
-#scene-hint{grid-row:1;color:var(--muted);white-space:nowrap}
-.hint-short{display:none}
-.scene-credit{grid-row:2;font-size:10px;color:var(--muted);white-space:nowrap}
+.strip-right{display:grid;align-content:end;justify-items:end}
+.scene-credit{font-size:10px;color:var(--muted);white-space:nowrap}
 #legend-toggle{display:none}
 .ptabs{display:none}
 
-@media(max-width:1600px){.hint-long{display:none}.hint-short{display:inline}}
 @media(max-width:1280px){
-  .tb .k,.viewbar .k,#time-info,#scene-hint{display:none}
+  .tb .k,.viewbar .k,#time-info{display:none}
   .framesel .lng,.legend .l{display:none}.framesel .sht,.legend .s{display:inline}
   .tl .end .hm{display:none}
   .legend .row{column-gap:8px}.legend .lg-line,.legend .lg-trk{width:14px}
@@ -294,7 +291,7 @@ body.no-left #controls-panel,body.no-right #state-panel{display:none}
   #minus-day{grid-area:md;align-self:start}.track{grid-area:track}#plus-day{grid-area:pd;align-self:start}
   #legend-toggle{display:block;grid-area:leg;justify-self:start;height:20px;font-size:10px}
   #credit{grid-area:cred;justify-self:end;align-self:center}
-  .tl .end,#time-info,#scene-hint{display:none}
+  .tl .end,#time-info{display:none}
   .peek:not([hidden]){display:grid;grid-template-columns:10px minmax(0,1fr) auto 28px 28px;align-items:center;gap:8px;height:28px;margin:-2px 0 2px;padding:0 0 0 2px;border-bottom:1px solid var(--line)}
   .peek .nm{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .peek .rg{color:var(--dim)}
@@ -410,10 +407,11 @@ body.no-left #controls-panel,body.no-right #state-panel{display:none}
           <ul class="glyphs">
             <li id="help-colours">colour = regime family</li>
             <li><span class="nw"><b>●</b>payload</span> · <span class="nw"><b>■</b>rocket body</span> · <span class="nw"><b>◆</b>debris</span> · <span class="nw"><b>○</b>hollow: extrapolated or stale</span> · <span class="nw"><b>●<i class="dimb">●</i></b>dimmed: derelict; GP slightly dimmer</span> · <span class="nw"><i class="lg-lp" aria-hidden="true"></i> Lagrange point</span></li>
-            <li><span class="nw"><i class="lg-line"></i> past, fading</span> · <span class="nw"><i class="lg-line dash"></i> future</span> · <span class="nw"><i class="lg-line dot"></i> extrapolated</span> · <span class="nw"><i class="lg-line dim"></i> GP</span></li>
-            <li><span class="nw"><i class="lg-line sun"></i> Sun 0° terminator</span> · <span class="nw"><i class="lg-ring" aria-hidden="true"></i> GEO · Moon distance</span></li>
+            <li><span class="nw"><i class="lg-line"></i> trail behind the object, fading</span> · <span class="nw"><i class="lg-line dash"></i> trail ahead</span> · the timeline and the Data card say where the orbit comes from</li>
+            <li><span class="nw"><i class="lg-line sun"></i> Sun 0° terminator on the globe</span> · <span class="nw"><i class="lg-ring" aria-hidden="true"></i> GEO · Moon distance</span></li>
             <li><span class="nw"><i class="lg-trk" aria-hidden="true"></i> tracklet: beads on a hairline</span> · <span class="nw"><i class="lg-line sight"></i> sight line</span></li>
-            <li><b>▸</b>edge chevron: off-screen Earth, Moon, SE-L1/L2 or selected object, with its range; click to fly there</li>
+            <li><b>▸</b>edge chevron: off-screen Earth, Moon or selected object; click to fly there</li>
+            <li><b>○</b>ground site: with a target selected, type an MPC code or lon lat in the Inspector, or click the globe; the Position card then points from that site</li>
           </ul>
         </div>
       </div>
@@ -444,7 +442,6 @@ body.no-left #controls-panel,body.no-right #state-panel{display:none}
         <div class="legend" id="legend" role="group" aria-label="Legend"></div>
         <button id="legend-toggle" class="chip" aria-expanded="false" aria-controls="legend">Legend ▴</button>
         <div class="strip-right">
-          <span id="scene-hint"><span class="hint-long">drag orbit · scroll zoom · click select · dbl-click fly</span><span class="hint-short">drag · scroll · dbl-click</span></span>
           <span id="credit" class="scene-credit">Illustration: Mickey</span>
         </div>
       </div>
@@ -475,6 +472,8 @@ body.no-left #controls-panel,body.no-right #state-panel{display:none}
 <script src="{{DATA_BASE}}/core.js"></script>
 <script src="{{DATA_BASE}}/catalog.js"></script>
 <script id="stellar-data" type="application/json">{{STELLAR_JSON}}</script>
+<script id="station-data" type="application/json">{{STATIONS_JSON}}</script>
+<datalist id="mpc-stations"></datalist>
 <img id="earth-texture" src="{{EARTH_TEXTURE}}" alt="" hidden>
 <img id="moon-texture" src="{{MOON_TEXTURE}}" alt="" hidden>
 <img id="night-texture" src="{{NIGHT_TEXTURE}}" alt="" hidden>
