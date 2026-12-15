@@ -139,7 +139,7 @@ function positionCard() {
     + '<p class="note" id="ro-site-note"></p><dl class="kv">'
     + '<div><dt>Range</dt><dd id="ro-range" class="big">—</dd><dd class="u">km</dd><dd id="ro-range-units" class="sub">—</dd></div>'
     + '<div><dt title="Astrometric J2000 right ascension (h m s) and declination (° ′ ″), as on a star chart">RA Dec</dt><dd id="ro-radec" class="txt">—</dd></div>' + txt('Alt · Az', 'ro-altaz') + txt('Sky', 'ro-sky') + txt('Sky motion', 'ro-rate')
-    + kv('Range rate', 'ro-rdot', 'km/s') + kv('Speed', 'ro-speed', 'km/s') + kv('Moon distance', 'ro-moon', 'km') + kv('Sun angle', 'ro-elong', '°')
+    + kv('Range rate', 'ro-rdot', 'km/s') + kv('Speed', 'ro-speed', 'km/s') + kv('Lunar Range', 'ro-moon', 'km') + kv('Lunar Elong', 'ro-lelong', '°') + kv('Sol Elong', 'ro-elong', '°')
     + kv('Light time', 'ro-light', 's') + kv('Sky error 1σ', 'ro-sigsky', '″') + '</dl></section>';
 }
 
@@ -225,10 +225,10 @@ const $ = id => document.getElementById(id);
 const signed = (v, digits) => fmt(v, digits).replace('-', '−');
 const put = (e, s) => { if (e && e.textContent !== s) e.textContent = s; }, set = (id, s) => put($(id), s);
 const html = (e, s) => { if (e && cache.get(e) !== s) { cache.set(e, s); e.innerHTML = s; } };
-const DASH = ['ro-range', 'ro-speed', 'ro-moon', 'ro-radec', 'ro-elong', 'ro-altaz', 'ro-sky', 'ro-a', 'ro-e', 'ro-i', 'ro-p', 'ro-peri', 'ro-apo', 'ro-c3', 'ro-ld', 'ro-sxyz',
+const DASH = ['ro-range', 'ro-speed', 'ro-moon', 'ro-radec', 'ro-lelong', 'ro-elong', 'ro-altaz', 'ro-sky', 'ro-a', 'ro-e', 'ro-i', 'ro-p', 'ro-peri', 'ro-apo', 'ro-c3', 'ro-ld', 'ro-sxyz',
   'ro-rate', 'ro-rdot', 'ro-light', 'ro-sigsky'];
 const sep = (a, b) => Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(a[0], a[1], a[2]) * Math.hypot(b[0], b[1], b[2]))))) * R2D;
-const _a = new Float64Array(6), _b = new Float64Array(6), _c = new Float64Array(6), _la = { vec: [0, 0, 0] }, _lb = { vec: [0, 0, 0] }, _l0 = { vec: [0, 0, 0] }, _ls = { vec: [0, 0, 0] };
+const _a = new Float64Array(6), _b = new Float64Array(6), _c = new Float64Array(6), _la = { vec: [0, 0, 0] }, _lb = { vec: [0, 0, 0] }, _l0 = { vec: [0, 0, 0] }, _ls = { vec: [0, 0, 0] }, _lm = { vec: [0, 0, 0] };
 
 // The site row: what the numbers are measured from, the field's text (left alone while it is being edited or holds
 // something app.js could not read: class "bad") and one line that names the site or says how to choose one.
@@ -261,22 +261,22 @@ function sight(T, w, tt, tau, site, st, out) {
 }
 
 // The Position card's numbers. Range (and the light time from it) is the true distance at this epoch from the site or
-// from Earth's centre; RA, Dec, Alt · Az and the Sun angle use the astrometric direction (sight()); sky motion and
+// from Earth's centre; RA, Dec, Alt · Az and the lunar and solar elongations (Moon / Sun to object, seen from there) use the astrometric direction (sight()); sky motion and
 // range rate come from the sights at t − 60 s and t + 60 s (one-sided at a coverage edge), so from a site they include
 // the site's own rotation with the Earth.
 function position(T, w, t, site) {
   const s = T.state, m = w.moon, sun = w.sun;
   const range = site ? look(w.quat, site, t, s, _l0).range : Math.hypot(s[0], s[1], s[2]), tau = range / C_KMS;
   const L = sight(T, w, t, tau, site, _c, _l0) || sight(T, w, t, 0, site, _c, _l0);
-  let sunVec = sun;
+  let sunVec = sun, moonVec = m;
   if (site) {
-    const S = look(w.quat, site, t, sun, _ls); sunVec = S.vec;
+    const S = look(w.quat, site, t, sun, _ls); sunVec = S.vec; moonVec = look(w.quat, site, t, m, _lm).vec;
     set('ro-altaz', `${L.alt < 0 ? '−' : '+'}${fmt(Math.abs(L.alt), 1)}° · ${fmt(L.az, 1)}° ${compass(L.az)}`); set('ro-sky', skyWord(L.alt, S.alt));
   }
   set('ro-range', fmt(range)); set('ro-range-units', radiiText(range));
   set('ro-radec', raDecText(L.ra, L.dec));
   set('ro-speed', fmt(Math.hypot(s[3], s[4], s[5]), 3)); set('ro-moon', fmt(Math.hypot(s[0] - m[0], s[1] - m[1], s[2] - m[2])));
-  set('ro-elong', fmt(sep(L.vec, sunVec), 1)); set('ro-light', fmt(tau, 2));
+  set('ro-lelong', fmt(sep(L.vec, moonVec), 1)); set('ro-elong', fmt(sep(L.vec, sunVec), 1)); set('ro-light', fmt(tau, 2));
   let t0 = t - 60e3, t1 = t + 60e3, A = sight(T, w, t0, tau, site, _a, _la), B = sight(T, w, t1, tau, site, _b, _lb);
   if (!A) { A = L; t0 = t; }
   if (!B) { B = L; t1 = t; }

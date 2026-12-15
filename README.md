@@ -114,8 +114,9 @@ a list click).
   (kept in localStorage `cle.tier2open`). Rows that are shown, selected or toggled by hand stay listed, and a group eye
   shows a folded group's rows. Requested NEOCP objects are listed in the lookup, not here.
 - **Position card and ground site.** One card gives the range (km, R⊕, LD), RA Dec on one line, sky motion and position
-  angle, range rate, speed, Moon distance, Sun angle and light time (and the 1σ sky error of a fit). It measures from
-  Earth's centre until a **site** is set in its Site field: an MPC station code (`T05`; the field lists the 2,707 ground
+  angle, range rate, speed, Lunar Range (to the Moon's centre), Lunar Elong and Sol Elong (the Moon's and the Sun's
+  angle from the object, seen from Earth's centre or the site) and light time (and the 1σ sky error of a fit). It
+  measures from Earth's centre until a **site** is set in its Site field: an MPC station code (`T05`; the field lists the 2,707 ground
   stations of `web/assets/mpc_stations.json`, `make stations` rebuilds it from `~/.find_orb/ObsCodes.htm`), longitude
   then latitude in decimal degrees, east and north positive (`116.33 40.0`), or a click on the globe while a target is
   selected (Globe goes to the Earth view; the globe must be at least 24 px in radius). From a site the card adds

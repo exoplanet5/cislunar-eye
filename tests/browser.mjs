@@ -610,9 +610,11 @@ async function fixture() {
     src: document.getElementById('ro-src')?.textContent, url: location.href,
     gone: ['ro-seleno', 'ro-parallax', 'ro-ra', 'ro-dec'].filter(id => document.getElementById(id)).concat([...document.querySelectorAll('#readout details.pointing')].map(() => 'details.pointing')),
     cards: [...document.querySelectorAll('#readout .card h4')].map(h => h.firstChild.textContent), radec: document.getElementById('ro-radec')?.textContent,
+    rows: [...document.querySelectorAll('#readout .pos dt')].map(e => e.textContent), lelong: Number(document.getElementById('ro-lelong')?.textContent),
     from: document.getElementById('ro-from')?.textContent, siteRows: ['ro-altaz', 'ro-sky'].map(id => document.getElementById(id)?.parentElement.hidden) }; });
   // user 2026-12-12: one Position card (no Selenocentric row, no separate Pointing card), RA Dec on one line, geocentric by default
   assert.deepEqual(ft.gone, [], `removed rows still in the Inspector: ${ft.gone}`);
+  assert.ok(ft.rows.join('|').includes('Lunar Range|Lunar Elong|Sol Elong') && ft.lelong >= 0 && ft.lelong < 1, `a lunar orbiter sits within 1° of the Moon: ${ft.lelong}, rows ${ft.rows}`);
   assert.deepEqual(ft.cards, ['Position', 'Osculating orbit', 'Data'], JSON.stringify(ft.cards));
   assert.ok(/^\d\d \d\d \d\d\.\d\s[+−]\d\d \d\d \d\d$/.test(ft.radec) && /Earth’s centre/.test(ft.from) && ft.siteRows.every(Boolean), JSON.stringify(ft));
   assert.ok(ft.scene < 1e-9 && ft.sel === 'fx-lunar-2h' && /\d/.test(ft.range) && /^pred|^ref/.test(ft.q) && /horizons/.test(ft.src), JSON.stringify(ft));
