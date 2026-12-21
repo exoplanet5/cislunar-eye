@@ -270,8 +270,9 @@ def parse(text: str) -> dict:
     m = re.search(r'No ephemeris for target "(.+?)" (prior to|after) A\.D\. (\S+ \S+)', text)
     # SPICE's wording for an epoch just past the loaded trajectory: ARTEMIS -192 asked for 2026-12-20 00:00 UTC (00:01:09
     # TDB) when its span ends at 00:00 TDB. The target exists; which edge it is the span probes tell (err_kind "edge").
-    me = None if m else re.search(r"Insufficient ephemeris data has been loaded to compute the state of\s+\S+\s+"
-                                  r"relative to.*?at the ephemeris epoch\s+(\d{4} [A-Za-z]{3} \d{1,2} \d\d:\d\d:\d\d(?:\.\d+)?)", text, re.S)
+    # SPICE may name the body after its number, and not always rightly: "-78\n(GIOTTO) relative to" for DSCOVR (2026-12-20)
+    me = None if m else re.search(r"Insufficient ephemeris data has been loaded to compute the state of\s+\S+(?:\s+\([^)]*\))?\s+"
+                                  r"relative to.*?at the ephemeris epoch\s+(\d{4}\s+[A-Za-z]{3}\s+\d{1,2}\s+\d\d:\d\d:\d\d(?:\.\d+)?)", text, re.S)
     if m:
         d["target"] = d["target"] or m.group(1)
         d["err_kind"] = "prior" if m.group(2) == "prior to" else "after"
@@ -279,7 +280,7 @@ def parse(text: str) -> dict:
         d["err"] = m.group(0)
     elif me and not d["states"]:
         d["err_kind"], d["err"] = "edge", " ".join(me.group(0).split())
-        d["err_date"] = dt.datetime.strptime(me.group(1).split(".")[0], "%Y %b %d %H:%M:%S")
+        d["err_date"] = dt.datetime.strptime(" ".join(me.group(1).split(".")[0].split()), "%Y %b %d %H:%M:%S")   # it may wrap
     elif not d["states"]:
         lines = [ln.strip() for ln in text.splitlines()
                  if ln.strip() and not ln.startswith("API ") and not set(ln.strip()) <= set("*=")

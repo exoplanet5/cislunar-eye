@@ -16,6 +16,22 @@
 
 ---
 
+## Amendment of 2026-12-21 (overrides the body and the earlier amendments where they conflict)
+
+- **AM17. DRO-A and DRO-B follow `../droab-dynamics` custody.** Your decision: the DRO objects get custody routinely
+  in `../droab-dynamics`, and the page follows it.
+  - `catalog/statevec/DRO-{A,B}.txt` carry `<SOURCE>../droab-dynamics/states/dro-{A,B}_????-??-??.txt</SOURCE>`
+    (the `????-??-??` keeps out the `_elements.txt` beside each state). `scripts/extract_localfit.py` takes the newest
+    by epoch: the state as it is, `<AMR>` from its `.json` with `<CR>1</CR>`, and a `manual.tsv` note of at most 180
+    characters (status, arc, 1σ, a fitted burn). The adapter is unchanged (`cle.adapters.hpop`); custody checks its own
+    states with hpop (within 0.001–0.11″ over its arcs).
+  - A burn inside the window is not modelled: hpop carries the post-burn state back across it. The note says so.
+  - The LAN server has no `../droab-dynamics`; no match keeps the imported file, which `deploy.sh` sends.
+  - The HPOP adapter tests use the October states, kept in `tests/fixtures/statevec/`.
+  - **Horizons sweep:** SPICE may name the body after its number ("-78 (GIOTTO) relative to 399 (EARTH)") and wrap the
+    epoch onto the next line. The span-edge pattern of AM15 now allows both. On 2026-12-20 the LAN server's sweep took
+    DSCOVR (-78) and IMAP (-43) for "not resolved", they lost their ephemeris and its weekly test failed.
+
 ## Amendment of 2026-12-12 (overrides the body and the earlier amendments where they conflict)
 
 - **AM16. Inspector and legend redesign (2026-12-12).** Your decisions:

@@ -31,6 +31,14 @@ on every merge). Dated entries record when a decision was taken; the generated l
   Blok SO-L stage, Chandra, Astron and its Blok DM stage.
 - Viewer: no SE-L1/L2 edge chevrons; the Earth and Moon chevrons carry their name only.
 
+### 2026-12-21
+
+- DRO-A and DRO-B follow the custody states of `../droab-dynamics` (`states/dro-X_<date>.txt` and its `.json`), the
+  newest by epoch, imported on every extract. DRO-A: 2026-12-20, "BURN, EPOCH OPEN" (a burn of about 0.2 m/s near
+  12-07). DRO-B: 2026-12-14, "GOOD".
+- Falcon Heavy-013 stage 2 (the neocpsat row, NORAD 100533) is tier 3: it is the RST second stage, listed from
+  Horizons -1100533.
+
 ### 2026-12-12
 
 - TESS is listed with the cislunar HEOs (regime and group override; it was under Earth–Moon libration, DRO & resonant).

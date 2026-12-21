@@ -256,15 +256,17 @@ class ExtrapTest(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_HPOP, "needs ../hpop")
 class HpopTest(unittest.TestCase):
-    """AM14: DRO-A / DRO-B state vectors propagated with hpop, in the window of 2026-11-02T05:00Z."""
+    """AM14: DRO-A / DRO-B state vectors propagated with hpop, in the window of 2026-11-02T05:00Z. The states are the
+    hand-supplied ones of October (tests/fixtures/statevec/): catalog/statevec/DRO-*.txt follow the ../droab-dynamics
+    custody states since 2026-12-21, so they change with every custody run."""
     W = window("2026-11-02T05:00:00Z")
 
     @staticmethod
     def row(cid, name, date):
-        return {"cid": cid, "regime": "EM_DRO", "primary_ephem": f"statevec:catalog/statevec/{name}[{date}..{date}]"}
+        return {"cid": cid, "regime": "EM_DRO", "primary_ephem": f"statevec:tests/fixtures/statevec/{name}[{date}..{date}]"}
 
     def test_read_state_units_and_epoch(self):
-        te, epoch, rv = hpop.read_state(ROOT / "catalog/statevec/DRO-A.txt")
+        te, epoch, rv = hpop.read_state(ROOT / "tests/fixtures/statevec/DRO-A_2026-10-25.txt")
         self.assertEqual(epoch, "2026-10-25T00:00:00.0000")
         self.assertEqual(te, parse_iso("2026-10-25T00:00:00Z"))
         self.assertAlmostEqual(rv[0], 365804.9577159475, places=9)            # m -> km
@@ -278,8 +280,8 @@ class HpopTest(unittest.TestCase):
     def test_dro_a_backward_and_forward_from_mid_window(self):
         """The epoch (10-25) is inside the window: hpop runs back to 10-18 and on to 11-17; the track passes through
         the file's state, stays in the DRO band and agrees with cle.nbody from the same state to tens of km."""
-        st = hpop.build(self.row("dro-a", "DRO-A.txt", "2026-10-25"), self.W, CTX)
-        te, _, rv = hpop.read_state(ROOT / "catalog/statevec/DRO-A.txt")
+        st = hpop.build(self.row("dro-a", "DRO-A_2026-10-25.txt", "2026-10-25"), self.W, CTX)
+        te, _, rv = hpop.read_state(ROOT / "tests/fixtures/statevec/DRO-A_2026-10-25.txt")
         v = st.validation
         self.assertEqual([s.quality for s in st.segments], ["fit"])
         seg = st.segments[0]
@@ -295,9 +297,9 @@ class HpopTest(unittest.TestCase):
 
     def test_radiation_pressure_tags(self):
         """<AMR> / <CR> switch on hpop's cannonball radiation pressure (Cr 1 by default); without them, gravity only."""
-        self.assertIsNone(hpop.read_force(ROOT / "catalog/statevec/DRO-A.txt"))
+        self.assertIsNone(hpop.read_force(ROOT / "tests/fixtures/statevec/DRO-A_2026-10-25.txt"))
         self.assertEqual(hpop.read_force(ROOT / "tests/fixtures/statevec/2013-070B.txt"), {"amr": 0.0091377, "cr": 1.0})
-        base = (ROOT / "catalog/statevec/DRO-A.txt").read_text()
+        base = (ROOT / "tests/fixtures/statevec/DRO-A_2026-10-25.txt").read_text()
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "x.txt"
             for extra, want in (("<AMR>0.02</AMR><CR>1.3</CR>", {"amr": 0.02, "cr": 1.3}), ("<CR>1.3</CR>", None), ("<AMR>5</AMR>", None)):
@@ -333,7 +335,7 @@ class HpopTest(unittest.TestCase):
         self.assertIn("cannonball SRP", st.provenance[1]["tool"])
 
     def test_dro_b_extrapolated_after_30_days(self):
-        st = hpop.build(self.row("dro-b", "DRO-B.txt", "2026-10-12"), self.W, CTX)
+        st = hpop.build(self.row("dro-b", "DRO-B_2026-10-12.txt", "2026-10-12"), self.W, CTX)
         self.assertEqual([(s.quality, s.join_before) for s in st.segments], [("fit", "start"), ("extrap", "continuous")])
         self.assertEqual(st.segments[1].t0_s, st.segments[0].t_s[-1])
         self.assertEqual(st.segments[1].t0_s, parse_iso("2026-11-11T00:00:00Z"))   # 10-12 + 30 d, on the hourly grid

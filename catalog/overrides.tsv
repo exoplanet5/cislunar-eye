@@ -15,8 +15,8 @@ escapade-blue	group	Earth-return / near-Earth heliocentric	follows the regime ov
 escapade-gold	group	Earth-return / near-Earth heliocentric	follows the regime override
 escapade-blue	caveat	SE-L2 loiter finished; on the return leg to the Nov 2026 Earth gravity assist	Horizons -9
 escapade-gold	caveat	SE-L2 loiter finished; on the return leg to the Nov 2026 Earth gravity assist	Horizons -10
-dro-a	regime	EM_DRO	state vector of 2026-10-25 (catalog/statevec/DRO-A.txt) propagated with HPOP: retrograde loop 64,600-89,700 km from the Moon; the GP-based 'lunar-bound eccentric' reading of 2026-10 is superseded
-dro-b	regime	EM_DRO	state vector of 2026-10-12 (catalog/statevec/DRO-B.txt) propagated with HPOP: retrograde loop 61,900-90,200 km from the Moon, so back in a DRO after its 2025 resonant-orbit excursion
+dro-a	regime	EM_DRO	custody state vectors of ../droab-dynamics (catalog/statevec/DRO-A.txt follows the newest) propagated with HPOP: a retrograde loop about the Moon; the GP-based 'lunar-bound eccentric' reading of 2026-10 is superseded
+dro-b	regime	EM_DRO	custody state vectors of ../droab-dynamics (catalog/statevec/DRO-B.txt follows the newest) propagated with HPOP: a retrograde loop about the Moon, back in a DRO after its 2025 resonant-orbit excursion
 spektr-r	ephem_skip	horizons	user 2026-11-21: orbit from the ../neocpsat catalog fit; Horizons -557 is TLE-based, ends 2026-11-04, plane has turned
 change-3-cz-3b-y23-stage-3	ephem_skip	bgtle,horizons	user 2026-11-30: orbit from the ../neocpsat combined page (refitted with its batch_fits.json options), as Spektr-R; the user maintains ../neocpsat. Skips Bill Gray's 13070b26.tle (from the ../Change3 fit) and Horizons -139459 (TLE-based, 2021)
 imp-8	ephem_skip	spacetrack_gp	user 2026-12-05: orbit from the ../neocpsat combined page (IMP-8_combined.html, refitted with its batch_fits.json options), not the Space-Track GP
@@ -56,3 +56,4 @@ vela-4-titan-3c-transtage-10	ephem_skip	horizons	user 2026-12-12: orbit from Spa
 xmm-newton	ephem_skip	horizons	user 2026-12-12: orbit from Space-Track GP; Horizons -125989 is itself TLE-based
 tess	regime	CISLUNAR_HEO	user 2026-12-12: listed with the cislunar HEOs (2:1 lunar-resonant HEO, apogee 367 000 km)
 tess	group	Cislunar HEO (apogee ≥ 100 000 km)	follows the regime override
+falcon-heavy-013-stage-2	tier	3	user 2026-12-21: the same object as rst-second-stage (Horizons -1100533 = NORAD 100533, 2026-199B), which is listed

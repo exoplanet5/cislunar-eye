@@ -1105,7 +1105,10 @@ async function fixture() {
 async function fixes(page) {
   const r = await ev(page, () => {
     const c = window.__cle, w = c.world, vis = () => w.targets.filter(c.isVisible).map(T => T.id).sort().join();
-    const before = vis(); c.setChip('t1', false); const off = vis(); c.setChip('t1', true);
+    // the t1 chip hides every tier-1 target; a tier-2 target shown by hand stays (the list scroll test selects Tiandu-1,
+    // which is tier 2 since its arc went stale on 2026-12-16, and selecting a hidden target shows it)
+    const tier1 = () => w.targets.filter(T => c.isVisible(T) && T.tier === 1).map(T => T.id).sort().join();
+    const before = vis(); c.setChip('t1', false); const off = tier1(); c.setChip('t1', true);
     const tl = c.tracklets.layers.map(L => [L.id, L.g.visible, c.isVisible(w.byId.get(L.id))]);
     const row = id => document.querySelector(`.row-target[data-id="${id}"]`);
     return { same: before === vis(), off, tl, ibexTitle: row('ibex')?.title || '', droBadge: row('dro-a')?.querySelector('.src')?.textContent,

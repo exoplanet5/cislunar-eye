@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""`make extract` step localfit: state vectors that follow a local Find_Orb fit (a project such as ../Change3).
+"""`make extract` step localfit: state vectors that follow a local fit or a custody solution in a sibling project.
 
-A state file in catalog/statevec/ that carries <SOURCE>glob</SOURCE> (relative to the project root, e.g.
-../Change3/mpecs/2013-070B_*.html) follows the matching Find_Orb pseudo-MPEC (or elements.txt) with the latest epoch:
-  - the epoch state relative to the central body (Earth, J2000 equator, AU and mAU/day) becomes <EPOCH> (UTC) and
-    <X>..<Z_DOT> (m, m/s); a fitted AMR becomes <AMR> with <CR>1</CR> (cle.adapters.hpop: cannonball radiation pressure,
-    the same push as Find_Orb's); <FIT> names the file imported;
-  - the manual.tsv row naming the file gets the fit's elements, the [date..date] of the new epoch and a provenance note.
-Nothing is written when that fit is already imported. No match (the LAN server has no ../Change3) keeps the file as it
-is, so the copy deploy.sh sends stays in use there.
+A state file in catalog/statevec/ that carries <SOURCE>glob</SOURCE> (relative to the project root) follows the matching
+file with the latest epoch. Two kinds of file are read:
+  - a Find_Orb pseudo-MPEC or elements.txt (e.g. ../Change3/mpecs/2013-070B_*.html): the epoch state relative to the
+    central body (Earth, J2000 equator, AU and mAU/day) becomes <EPOCH> (UTC) and <X>..<Z_DOT> (m, m/s); a fitted AMR
+    becomes <AMR> with <CR>1</CR> (cle.adapters.hpop: cannonball radiation pressure, the same push as Find_Orb's);
+  - a custody state in hpop's paste format (e.g. ../droab-dynamics/states/dro-A_????-??-??.txt: m, m/s, Earth-centred
+    ICRF, UTC), taken as it is, with its .json beside it when there is one (droab-dynamics src/custody.py: status,
+    AMR, 1σ, positions and nights, a fitted burn) for <AMR>/<CR>1 and the note. The custody fits use cannonball radiation
+    pressure with Cr 1 and check their state with hpop, so hpop with the same AMR reproduces their orbit.
+<FIT> names the file imported. The manual.tsv row naming the state file gets the [date..date] of the new epoch and a
+provenance note (a Find_Orb fit also its elements). Nothing is written when that file is already imported. No match
+(the LAN server has no ../Change3 or ../droab-dynamics) keeps the file as it is, so the copy deploy.sh sends stays in
+use there.
 
     ~/.venvs/astro313/bin/python -I scripts/extract_localfit.py
 """
@@ -16,6 +21,7 @@ from __future__ import annotations
 
 import glob
 import html
+import json
 import re
 import sys
 from datetime import datetime
@@ -63,12 +69,39 @@ def parse_fit(path: Path) -> dict:
             "obs": f"{obs[1]} of {obs[2]} observations {obs[3]}, mean residual {obs[4] or 0}.{obs[5]} arcsec" if obs else ""}
 
 
+def parse_state(path: Path) -> dict:
+    """A custody state in hpop's paste format (m, m/s, Earth-centred ICRF, UTC epoch) and its .json sidecar, if any."""
+    text = path.read_text(errors="replace")
+    epoch = tag(text, "EPOCH")
+    if not epoch:
+        raise ValueError(f"{path.name}: no <EPOCH> tag")
+    try:
+        rv = np.array([float(tag(text, k)) for k in TAGS]) / 1e3
+    except (TypeError, ValueError):
+        raise ValueError(f"{path.name}: <X>..<Z_DOT> missing or not numbers") from None
+    if not (np.isfinite(rv).all() and 1e4 < np.linalg.norm(rv[:3]) < 3e6 and np.linalg.norm(rv[3:]) < 20):
+        raise ValueError(f"{path.name}: |r| {np.linalg.norm(rv[:3]):.4g} km is not an Earth-centred cislunar state in m")
+    utc = Time(epoch.rstrip("Zz"), scale="utc")
+    side = path.with_suffix(".json")
+    meta = json.loads(side.read_text()) if side.exists() else {}
+    if meta.get("frame") not in (None, "Earth-centred ICRF"):
+        raise ValueError(f"{side.name}: frame {meta['frame']!r}, not Earth-centred ICRF")
+    amr = meta.get("amr_m2_kg")
+    return {"file": path, "tt": utc.tt, "utc": utc.isot, "rv": rv, "amr": float(amr) if amr else None, "kind": "state",
+            "meta": meta}
+
+
+def parse_any(path: Path) -> dict:
+    """A paste-format state (it has an <EPOCH> tag) or a Find_Orb fit."""
+    return parse_state(path) if tag(path.read_text(errors="replace"), "EPOCH") else parse_fit(path)
+
+
 def newest(pattern: str, root: Path = ROOT):
     """The fit with the latest epoch among the files the glob matches (None when nothing matches)."""
     fits = []
     for name in sorted(glob.glob(str(root / pattern))):
         try:
-            fits.append(parse_fit(Path(name)))
+            fits.append(parse_any(Path(name)))
         except ValueError as e:
             print(f"  skipped {name}: {e}")
     return max(fits, key=lambda f: (f["tt"].jd, f["file"].stat().st_mtime)) if fits else None
@@ -90,11 +123,37 @@ def state_text(fit: dict, source: str) -> str:
     return "\n".join(lines + [f"<SOURCE>{source}</SOURCE>", f"<FIT>{shown(fit['file'])}</FIT>"]) + "\n"
 
 
+def custody_note(fit: dict) -> str:
+    """The provenance note of a custody state, within the 180 characters the catalog keeps of a source note
+    (build_master.py): status, arc and 1-sigma, and a fitted burn. The radiation pressure and the propagation are the
+    adapter's caveat (cle.adapters.hpop)."""
+    m, day = fit["meta"], fit["utc"][:10]
+    if not m:
+        return f"state vector {shown(fit['file'])} (no custody .json beside it)"
+    md = lambda x: str(x or "?")[5:10]
+    parts = [f"{fit['file'].parent.parent.name} custody {day}: {m.get('status') or 'status ?'}"]
+    if m.get("n_used") is not None:
+        n = m["n_used"] if m.get("n_obs") in (None, m["n_used"]) else f"{m['n_used']} of {m['n_obs']}"
+        parts.append(f"{n} obs {md(m.get('first_obs'))}..{md(m.get('last_obs'))}, {m.get('nights', '?')} nights, "
+                     f"rms {m.get('weighted_rms', 0):.2f}″"
+                     + (f", 1σ {float(np.linalg.norm(m['sigma_pos_km'])):.{0 if np.linalg.norm(m['sigma_pos_km']) >= 10 else 1}f} km"
+                        if m.get("sigma_pos_km") else ""))
+    burn = (m.get("manoeuvre") or {}).get("burn")
+    if burn:
+        win = burn.get("window") or ["?", "?"]
+        parts.append(f"burn near {md(burn.get('utc'))} ({md(win[0])}..{md(win[-1])}, {burn.get('dv_mm_s', 0):.0f} mm/s), "
+                     "earlier track is post-burn")
+    return "; ".join(parts)
+
+
 def update_row(row: dict, name: str, fit: dict) -> dict:
     """A manual.tsv row (src_ref statevec/<name>) with the fit's elements, epoch date and provenance note."""
     date, ref = fit["utc"][:10], f"statevec:catalog/statevec/{name}"
     row["ephem_sources"] = ";".join(f"{ref}[{date}..{date}]" if x.startswith(ref + "[") else x
                                     for x in row["ephem_sources"].split(";"))
+    if fit.get("kind") == "state":            # Earth-centred conic elements mean nothing for a DRO: left as they are
+        row["notes"] = custody_note(fit)
+        return row
     for col, key in (("period_d", "P"), ("a_km", "a"), ("e", "e"), ("incl_deg", "i"), ("perigee_km", "q"), ("apogee_km", "Q")):
         if fit[key]:
             row[col] = fit[key]

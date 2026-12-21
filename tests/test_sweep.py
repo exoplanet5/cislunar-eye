@@ -195,8 +195,8 @@ class KernelTest(unittest.TestCase):
         # 2026-12-12: the sweep loaded de440.bsp, which ops/server/deploy.sh never sends; it crashed on the server every week
         self.assertEqual(hs.DE_KERNEL.name, "de440s.bsp")
         self.assertIn(f"JPLDE/{hs.DE_KERNEL.name}", (ROOT / "ops/server/deploy.sh").read_text())
-        from cle.context import KERNEL
-        self.assertEqual(hs.DE_KERNEL, KERNEL)
+        # the pipeline's own kernel (cle.context.KERNEL), read from the source: importing cle here would find scripts/cle.py
+        self.assertIn(f'KERNEL = Path.home() / "JPLDE/{hs.DE_KERNEL.name}"', (ROOT / "src/cle/context.py").read_text())
 
 
 class ParseTest(unittest.TestCase):
@@ -209,5 +209,12 @@ class ParseTest(unittest.TestCase):
         d = hs.parse(text)
         self.assertEqual((d["err_kind"], d["err_date"], d["states"], d["multi"]), ("edge", hs.dt.datetime(2026, 12, 20, 0, 1, 9), [], []))
         self.assertTrue(d["err"].startswith("Insufficient ephemeris data"))
+        # 2026-12-20: SPICE names DSCOVR (-78) "(GIOTTO)" between the number and "relative to"; the sweep took that for
+        # "not resolved" too and dropped DSCOVR and IMAP (-43, the same wording) from the LAN server's catalog
+        named = hs.parse("API VERSION: 1.2\n*****\n Revised: Dec 15, 2026          DSCOVR Spacecraft  / (Earth)                -78\n"
+                         "Calling TDBMUT with LBND,LMJD= 0.852292800000000E+09  0.614090000000000E+05\n \n=====\n \n"
+                         "Toolkit version: N0067\n \n \nInsufficient ephemeris data has been loaded to compute the state of -78\n"
+                         "(GIOTTO) relative to 399 (EARTH) at the ephemeris epoch 2027 JAN 04\n00:01:09.184.\n \n=====\n")
+        self.assertEqual((named["err_kind"], named["err_date"], named["multi"]), ("edge", hs.dt.datetime(2027, 1, 4, 0, 1, 9), []))
         ok = hs.parse('No ephemeris for target "THEMIS-B" after A.D. 2026-DEC-20 00:00:00.0000 TDB')
         self.assertEqual((ok["err_kind"], ok["err_date"]), ("after", hs.dt.datetime(2026, 12, 20)))

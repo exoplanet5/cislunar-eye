@@ -341,8 +341,17 @@ it repeats to ≈ 0.05 km, and the NEOCP-class fits stay bitwise identical betwe
   the LAN server, and prints one line per target for each machine. It doesn't publish, and the checks stay with the
   daily and weekly runs. neocpsat targets (Spektr-R, Chang'e 3 R/B, Chang'e 6 ...) follow their newest combined page,
   refitted with the options `../neocpsat/batch_fits.json` registers for it. A state file with `<SOURCE>glob</SOURCE>`
-  follows the newest local Find_Orb pseudo-MPEC it matches, including its `manual.tsv` row
-  (`scripts/extract_localfit.py`, part of every extract).
+  follows the newest file it matches, by epoch, including its `manual.tsv` row (`scripts/extract_localfit.py`, part of
+  every extract): a local Find_Orb pseudo-MPEC, or a custody state in hpop's paste format.
+- **DRO-A and DRO-B follow `../droab-dynamics` custody** (since 2026-12-21). Each custody run there
+  (`src/custody.py`) writes `states/dro-X_<date>.txt` (m, m/s, Earth-centred ICRF, UTC) with a `.json` beside it
+  (status, AMR, 1σ, the positions and nights used, a fitted burn). `catalog/statevec/DRO-A.txt` and `DRO-B.txt`
+  carry `<SOURCE>../droab-dynamics/states/dro-A_????-??-??.txt</SOURCE>` (`_B_` for DRO-B), so every extract takes
+  the newest: the state as it is, its AMR as `<AMR>` with `<CR>1</CR>` (custody fits cannonball radiation pressure
+  with Cr 1 and checks its state with hpop), and a `manual.tsv` note with the status, arc, 1σ and any burn (within the
+  180 characters the catalog keeps). After a custody run: `ops/refresh.sh dro-a dro-b`. Before a fitted burn the
+  track is the post-burn orbit carried back, as the note says. The LAN server has no `../droab-dynamics`; it uses
+  the imported files the deploy sends.
 - By hand: a new state vector replaces its file in `catalog/statevec/`. Optional `<AMR>` (m²/kg) and `<CR>` (default 1) tags switch on hpop's cannonball radiation pressure: Find_Orb's fitted AMR with Cr 1 gives the same push. Set the matching `[date..date]` in
   `catalog/sources/manual.tsv` (a test checks it), then `make one T=<cid>` or wait for the daily. After `../neocpsat`
   changes (a new MPEC, observations): `make one T=<cid>[,<cid>]` for the targets it touched (the daily runs
@@ -387,9 +396,11 @@ only by an explicit `make install-launchd` (copy to `~/Library/LaunchAgents` + `
   use the page and start NEOCP fetches and find_orb fits, over plain HTTP, on the stdlib server. The chosen fix is
   Cloudflare Tunnel + Cloudflare Access (email one-time-code login, free for a small team; no open port, HTTPS). It
   also covers the GitHub Pages password question. See DEPLOY.md, "Access from outside the LAN".
-- **DRO-A and DRO-B come from hand-supplied state vectors, not from Space-Track** (ARCHITECTURE AM14). The files
-  `catalog/statevec/DRO-A.txt` (2026-10-25T00:00Z) and `DRO-B.txt` (2026-10-12T00:00Z) use hpop's paste format (m, m/s,
-  Earth-centred ICRF, UTC). They are propagated with `../hpop` (`src/cle/adapters/hpop.py`; badge **S**), backward and
+- **DRO-A and DRO-B come from state vectors, not from Space-Track** (ARCHITECTURE AM14, AM17). Since 2026-12-21
+  `catalog/statevec/DRO-A.txt` and `DRO-B.txt` follow the newest `../droab-dynamics` custody state (see Workflow;
+  DRO-A 2026-12-20, status "BURN, EPOCH OPEN", a burn of about 0.2 m/s near 12-07; DRO-B 2026-12-14, "GOOD"). The text
+  below is about the hand-supplied states they started from: DRO-A of 2026-10-25T00:00Z, DRO-B of 2026-10-12T00:00Z
+  (now `tests/fixtures/statevec/`), in hpop's paste format (m, m/s, Earth-centred ICRF, UTC). They are propagated with `../hpop` (`src/cle/adapters/hpop.py`; badge **S**), backward and
   forward from the epoch across the window. Both are retrograde DRO loops 62,000–90,000 km from the Moon, so they are
   `EM_DRO` again in `catalog/overrides.tsv`. hpop and `cle.nbody` started from the same state agree to 16 km (DRO-A) and
   36 km (DRO-B) over the window. Quality is `fit` within 30 d of the vector's epoch and `extrap` beyond. The catalog

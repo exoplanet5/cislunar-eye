@@ -7,6 +7,8 @@ manual.tsv row; the fixture is the elements block of ../Change3/mpecs/2013-070B_
 import contextlib
 import importlib.util
 import io
+import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 FIX = ROOT / "tests/fixtures/localfit"
 spec = importlib.util.spec_from_file_location("extract_localfit", ROOT / "scripts/extract_localfit.py")
 L = importlib.util.module_from_spec(spec)
@@ -93,6 +96,53 @@ class LocalFitTest(unittest.TestCase):
             (sv / "X.txt").write_text(f"<SOURCE>{FIX}/*.html</SOURCE>\n")
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(L.run(sv, manual, d), 1)                                   # no manual.tsv row for it
+
+    def test_custody_states_follow_the_newest_epoch_with_their_json(self):
+        # ../droab-dynamics/states (src/custody.py): dro-X_<date>.txt in hpop's paste format, a .json with the solution
+        # and an _elements.txt the glob must not take; DRO-A followed them this way from 2026-12-21
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            st = d / "droab-dynamics" / "states"
+            st.mkdir(parents=True)
+            state = ("<EPOCH>{}T00:00:00.0000</EPOCH>\n<X>244974125.32587892</X>\n<Y>203396048.46209928</Y>\n"
+                     "<Z>122733381.36086817</Z>\n<X_DOT>-634.0769346664158</X_DOT>\n<Y_DOT>918.8414003133829</Y_DOT>\n"
+                     "<Z_DOT>492.4066303876298</Z_DOT>")
+            (st / "dro-A_2026-11-30.txt").write_text(state.format("2026-11-30"))
+            (st / "dro-A_2026-12-20.txt").write_text(state.format("2026-12-20"))
+            (st / "dro-A_2026-12-20_elements.txt").write_text("Orbital elements:  DRO-A\nEpoch 2026 Dec 20.000801 TT\n")
+            (st / "dro-A_2026-12-20.json").write_text(json.dumps({
+                "object": "DRO-A", "status": "BURN, EPOCH OPEN", "frame": "Earth-centred ICRF", "amr_m2_kg": 0.01352796200557779,
+                "sigma_pos_km": [12.96, 10.94, 6.41], "n_obs": 18, "n_used": 18, "nights": 3, "weighted_rms": 0.4155,
+                "first_obs": "2026-11-30T18:06:49.730", "last_obs": "2026-12-20T11:33:53.940",
+                "manoeuvre": {"burn": {"utc": "2026-12-07 23:28", "window": ["2026-11-24 08:24", "2026-12-11 06:24"], "dv_mm_s": 196.8}}}))
+            sv = d / "statevec"
+            sv.mkdir()
+            (sv / "DRO-A.txt").write_text(f"<EPOCH>2026-10-25T00:00:00</EPOCH>\n<SOURCE>{st}/dro-A_????-??-??.txt</SOURCE>\n")
+            manual = d / "manual.tsv"
+            manual.write_text("\n".join([HEADER, row("statevec/DRO-A.txt", "DRO-A", "2026-10-25", "user note")]) + "\n")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(L.run(sv, manual, d), 0)
+            self.assertNotIn("skipped", out.getvalue())                                        # _elements.txt not matched
+            text = (sv / "DRO-A.txt").read_text()
+            self.assertIn("<EPOCH>2026-12-20T00:00:00.000</EPOCH>\n<X>244974125.3259</X>", text)
+            self.assertIn("<Z_DOT>492.4066</Z_DOT>\n<AMR>0.013528</AMR>\n<CR>1.0</CR>", text)
+            self.assertTrue(text.rstrip().endswith("dro-A_2026-12-20.txt</FIT>"), text)
+            from cle.adapters.hpop import read_state, read_force                             # what the adapter reads back
+            _, epoch, rv = read_state(sv / "DRO-A.txt")
+            self.assertEqual(epoch, "2026-12-20T00:00:00.000")
+            self.assertLess(abs(rv[0] - 244974.12532587892), 1e-6)
+            self.assertEqual(read_force(sv / "DRO-A.txt"), {"amr": 0.013528, "cr": 1.0})
+            new = dict(zip(HEADER.split("\t"), manual.read_text().split("\n")[1].split("\t")))
+            self.assertEqual(new["ephem_sources"], "statevec:catalog/statevec/DRO-A.txt[2026-12-20..2026-12-20]")
+            self.assertEqual((new["a_km"], new["e"]), ("2", "0.5"))                            # no Earth conic for a DRO
+            self.assertEqual(new["notes"], "droab-dynamics custody 2026-12-20: BURN, EPOCH OPEN; 18 obs 11-30..12-20, 3 nights, "
+                             "rms 0.42″, 1σ 18 km; burn near 12-07 (11-24..12-11, 197 mm/s), earlier track is post-burn")
+            self.assertLessEqual(len(new["notes"]), 180, "build_master keeps 180 characters of a source note")
+            before = manual.read_text(), text
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(L.run(sv, manual, d), 0)                                     # idempotent
+            self.assertEqual((manual.read_text(), (sv / "DRO-A.txt").read_text()), before)
 
 
 if __name__ == "__main__":

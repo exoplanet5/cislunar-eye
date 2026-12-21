@@ -1,7 +1,8 @@
 #!/bin/bash
 # ops/refresh.sh [--local] CID [CID ...]: refresh these targets here, then on the LAN server.
-#   here     ops/run.sh one T=CID,...   new inputs (offline extract incl. local fits such as ../Change3, catalog), these
-#            targets' states, the page; in the last build's window, so every other target stays as built
+#   here     ops/run.sh one T=CID,...   new inputs (offline extract incl. local fits such as ../Change3, the DRO-A/B
+#            custody states of ../droab-dynamics, catalog), these targets' states, the page; in the last build's window,
+#            so every other target stays as built
 #   server   ops/server/deploy.sh one CID ...   the project (code, hand-kept inputs) and the sibling inputs, then the
 #            same make one in the server's own window
 # Prints one line per target, any notes and the drawn count for each machine; full logs: work/logs/one-<date>.log.
