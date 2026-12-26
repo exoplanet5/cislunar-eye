@@ -6,7 +6,7 @@ ibex	tier	1	user 2026-10-21: show on latest orbit
 ibex	caveat	latest orbit = Bill Gray TLE fit ending 2026-01-01, integrated forward (IBEX can manoeuvre)	user 2026-10-21
 capstone	tier	1	user 2026-10-21: show on latest orbit
 capstone	caveat	latest orbit = neocpsat find_orb fit of 2026-09-12 (Horizons SPK ended 2026-08-14); derelict, integrated forward	user 2026-10-21
-change-6-orbiter	caveat	manoeuvres; each find_orb fit is coherent for about two weeks	neocpsat catalog notes
+change-6-orbiter	caveat	manoeuvres: 0.1-0.6 m/s burns about every 16 d, so the no-burn prediction holds until the next one	user 2026-12-26: orbit from the ../change6 custody solution (21 burns in 2026)
 tiandu-1	caveat	manoeuvres; each find_orb fit is coherent for about two weeks	neocpsat catalog notes
 spektr-rg	caveat	station-keeps; the latest fit drifts after the next burn	neocpsat catalog notes
 escapade-blue	regime	EARTH_NEAR_HELIO	SE-L2 loiter over; return leg to the Nov 2026 Earth flyby (Horizons: 1.26-1.35e6 km from SE-L2 in the window)

@@ -6,6 +6,7 @@
 #                                      files the server already has are kept). The catalog files the server's own runs
 #                                      regenerate (master list, extracted sources: GENERATED) go only while it lacks them.
 #   BASE/{neocpsat,highartsat,rocketdebris,lunarmission,hpop}   the read-only sibling inputs, mirrored from ../
+#   BASE/change6/page/src/c3d/data     the Chang'e 6 custody ephemeris (only that folder of ../change6)
 #   BASE/opt/billgray/src/*            Bill Gray's lunar, jpl_eph, sat_code, find_orb sources (setup.sh builds them)
 #   BASE/.find_orb  BASE/JPLDE/de440s.bsp  BASE/.claude/skills/space-track  BASE/.config/space-track/credentials.json
 #   BASE/tles                          ~/tles, copied once (deploy.sh tles: again); weekly.sh pulls Bill-Gray/tles
@@ -95,6 +96,14 @@ siblings() {                          # the read-only sibling inputs, mirrored f
   for d in neocpsat highartsat rocketdebris lunarmission hpop; do
     if [ -d "$PARENT/$d" ]; then
       rsync_ --delete --exclude .git --exclude __pycache__ --exclude .DS_Store "$PARENT/$d/" "$SERVER:$BASE/$d/"
+      echo "  ../$d"
+    else echo "  ../$d: not found here, skipped"; fi
+  done
+  # folders of projects that are too big to mirror whole: the custody ephemeris of ../change6 (cle.adapters.custody)
+  for d in change6/page/src/c3d/data; do
+    if [ -d "$PARENT/$d" ]; then
+      on "mkdir -p '$BASE/$d'"
+      rsync_ --delete --exclude .DS_Store "$PARENT/$d/" "$SERVER:$BASE/$d/"
       echo "  ../$d"
     else echo "  ../$d: not found here, skipped"; fi
   done

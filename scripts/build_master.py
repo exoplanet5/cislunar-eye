@@ -13,6 +13,8 @@ Space-Track GP primaries are graded by age: <= 30 d covers the window; 30-120 d 
 adapter but is marked covers_window 'stale-gp' with a "stale: ..." caveat; older sets are unusable.
 A hand-supplied state vector (`statevec:` in manual.tsv, propagated with ../hpop) ranks right after Horizons at
 any age: it is replaced or removed by hand; beyond 30 d from its epoch its caveat says "stale: ...".
+A custody ephemeris (`custody_ephem:<file>@<last obs>[<table span>]`, a sibling custody project's state table) ranks
+with it while its table covers the whole window and its positions end within FIT_OK_DAYS; else it is skipped.
 
 Linking: rows are joined on NORAD, Horizons ID, COSPAR, NEOCP temporary designation and
 normalised name, in that order. A join is refused when the two groups hold different real
@@ -241,6 +243,11 @@ def judge(e, from_horizons_src):
     if k == "statevec":
         ep = s or t
         return (1.5, "window", f"state {ep}") if ep else (None, "unknown", "no epoch")
+    if k == "custody_ephem":
+        last = pdate(e["ref"].rpartition("@")[2]) if "@" in e["ref"] else None
+        if s and t and s <= W0 and t >= W1 and last and last >= NOW - timedelta(days=FIT_OK_DAYS):
+            return 1.5, "window", f"positions to {last}"
+        return None, "outside", f"table {s}..{t}, positions to {last}"
     if k == "spacetrack_gp":
         ep = s or t
         age = abs((ep - NOW).days) if ep else None
@@ -502,6 +509,8 @@ def build():
                                f"(age {age} d) propagated with HPOP")
             elif k0 in ("neocpsat_fit", "pluto_mpec"):
                 caveats.append(f"find_orb fit, arc to {end_of(e0)}; extrapolated beyond it")
+            elif k0 == "custody_ephem":
+                caveats.append(f"custody solution, positions to {e0['ref'].rpartition('@')[2]}; a prediction with no burn beyond")
             elif k0 == "horizons" and e0["end"] and e0["end"] < W1:
                 caveats.append(f"Horizons ephemeris ends {e0['end']}")
             elif k0 == "bgtle" and e0["end"] and e0["end"] < W1:
@@ -639,7 +648,7 @@ def write_outputs(objs, conflicts, weak, olog, sweep=None):
 
     def ephcell(o):
         p = o["primary_ephem"]
-        p = re.sub(r"\.\./neocpsat/mpecs/|https://www\.projectpluto\.com/neocp2/mpecs/|work/cache/\S*/|catalog/statevec/", "", p)
+        p = re.sub(r"\.\./neocpsat/mpecs/|https://www\.projectpluto\.com/neocp2/mpecs/|work/cache/\S*/|catalog/statevec/|\.\./change6/page/src/c3d/data/", "", p)
         return p[:70]
 
     def orbcell(o):

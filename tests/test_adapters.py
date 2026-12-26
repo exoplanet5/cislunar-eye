@@ -4,6 +4,7 @@ Fixtures in tests/fixtures/adapters (MANIFEST.json: sha256 and origin): Horizons
 and Gaia, a Space-Track GP sample, and the 8NIQ001 NEOCP astrometry plus its pseudo-MPEC. The fo, get_vect and
 ~/tles tests are skipped where those are missing.
 """
+import base64
 import json
 import sys
 import tempfile
@@ -16,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from cle import nbody, tracklets  # noqa: E402
-from cle.adapters import bgtle, extrap, fo, gp, hpop  # noqa: E402
+from cle.adapters import bgtle, custody, extrap, fo, gp, hpop  # noqa: E402
 from cle.context import GM_EARTH, Context  # noqa: E402
 from cle.timeutil import parse_iso, window  # noqa: E402
 
@@ -340,6 +341,71 @@ class HpopTest(unittest.TestCase):
         self.assertEqual(st.segments[1].t0_s, st.segments[0].t_s[-1])
         self.assertEqual(st.segments[1].t0_s, parse_iso("2026-11-11T00:00:00Z"))   # 10-12 + 30 d, on the hourly grid
         self.assertNotIn("stale", st.caveat)                                       # 21 d old at now
+
+
+
+class CustodyTest(unittest.TestCase):
+    """AM18: a custody project's geocentric state table (../change6 page ephemeris), here a synthetic circular orbit."""
+    W = window("2026-12-26T07:00:00Z")
+    R, P = 420000.0, 30 * 86400.0
+
+    def table(self, d, t0, t1, last, step=3600.0, dense=None, frame="geocentric ICRF, km and km/s"):
+        n = int(round((t1 - t0) / step)) + 1
+        t = t0 + step * np.arange(n)
+        w = 2 * np.pi / self.P
+
+        def rv(t):
+            return np.stack([self.R * np.cos(w * t), self.R * np.sin(w * t), 0 * t,
+                             -self.R * w * np.sin(w * t), self.R * w * np.cos(w * t), 0 * t], axis=1)
+        b64 = lambda a: base64.b64encode(np.ascontiguousarray(a, dtype="<f4").tobytes()).decode()   # noqa: E731
+        doc = {"meta": {"built_utc": "2026-12-26T06:56:46Z", "t0_ms": t0 * 1e3, "t1_ms": t1 * 1e3, "step_s": step, "n": n,
+                        "frame": frame, "ephemeris": "de440s.bsp", "amr_m2kg": 0.0143, "n_obs": 254,
+                        "obs_first_ms": (t0 + 86400) * 1e3, "obs_last_ms": last * 1e3},
+               "grid": {"ce6": b64(rv(t)), "moon": b64(rv(t)), "sun": b64(rv(t))},
+               "quality": [], "burns": [{"t_ms": (last - 13 * 86400) * 1e3, "dv_ms": 0.1, "fit": "year"}],
+               "custody": {"verdict": "held, solution needs new nodes"}}
+        if dense:
+            a, b, h = dense
+            td = a + h * np.arange(int(round((b - a) / h)) + 1)
+            doc["dense"] = {"t0_ms": a * 1e3, "step_s": h, "n": len(td), "ce6": b64(rv(td))}
+        f = Path(d) / "ce6_ephem.json"
+        f.write_text(json.dumps(doc))
+        return f, rv
+
+    def test_table_fit_then_prediction(self):
+        W = self.W
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as d:
+            last = parse_iso("2026-12-25T15:48:01Z")
+            f, rv = self.table(d, W.t0_s - 400 * 86400, W.t1_s + 20 * 86400, last,
+                               dense=(W.t0_s + 86400, W.t0_s + 2 * 86400, 120.0))
+            tab = custody.load(f)
+            self.assertEqual(tab["name"], "ce6")
+            t = np.linspace(W.t0_s, W.t1_s, 777)
+            err = np.linalg.norm(custody.interpolator(tab)(t)[:, :3] - rv(t)[:, :3], axis=1)
+            self.assertLess(err.max(), 0.06)                      # float32 at 420,000 km and the hourly Hermite
+            ref = f"{Path(d).relative_to(ROOT)}/ce6_ephem.json@2026-12-25"
+            st = custody.build({"cid": "change-6-orbiter", "regime": "CISLUNAR_HEO",
+                                "primary_ephem": f"custody_ephem:{ref}[2025-11-09..2027-02-01]"}, W, CTX)
+            self.assertEqual([s.quality for s in st.segments][0], "fit")
+            self.assertEqual(st.segments[-1].quality, "extrap")
+            split = next(s.t0_s for s in st.segments if s.quality == "extrap")
+            self.assertLessEqual(abs(split - (last + 2 * 86400)), nbody.step_for("CISLUNAR_HEO"))   # last position + 2 d
+            self.assertTrue(st.segments[0].source.startswith("custody:ce6_ephem.json@2026-12-25T15:48:01Z"))
+            v = st.validation
+            self.assertEqual((v["n_burns"], len(v["burns_in_window"]), v["custody_verdict"]), (1, 1, "held, solution needs new nodes"))
+            self.assertIn("reconstruction through 1 burns, positions to 2026-12-25T15:48Z", st.caveat)
+            self.assertIn("1 burn in the window", st.caveat)
+
+    def test_refuses_what_it_cannot_cover(self):
+        W = self.W
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as d:
+            f, _ = self.table(d, W.t0_s - 400 * 86400, W.t1_s - 86400, W.now_s)          # ends a day before the window
+            ref = f"{Path(d).relative_to(ROOT)}/ce6_ephem.json@2026-12-25"
+            with self.assertRaisesRegex(ValueError, "run the custody routine again"):
+                custody.build({"cid": "x", "regime": "CISLUNAR_HEO", "primary_ephem": f"custody_ephem:{ref}[..]"}, W, CTX)
+            f, _ = self.table(d, W.t0_s, W.t1_s, W.now_s, frame="heliocentric ecliptic, AU")
+            with self.assertRaisesRegex(ValueError, "not geocentric ICRF"):
+                custody.load(f)
 
 
 if __name__ == "__main__":

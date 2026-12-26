@@ -31,6 +31,12 @@ on every merge). Dated entries record when a decision was taken; the generated l
   Blok SO-L stage, Chandra, Astron and its Blok DM stage.
 - Viewer: no SE-L1/L2 edge chevrons; the Earth and Moon chevrons carry their name only.
 
+### 2026-12-26
+
+- The Chang'e 6 orbiter follows the `../change6` custody solution (its 3D page's ephemeris, rebuilt by
+  `scripts/custody.py`), not the neocpsat fits: the reconstruction fits its burns (21 in 2026). The neocpsat fit stays
+  as the fallback for when the custody table no longer covers the window.
+
 ### 2026-12-21
 
 - DRO-A and DRO-B follow the custody states of `../droab-dynamics` (`states/dro-X_<date>.txt` and its `.json`), the

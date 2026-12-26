@@ -15,6 +15,11 @@ provenance note (a Find_Orb fit also its elements). Nothing is written when that
 (the LAN server has no ../Change3 or ../droab-dynamics) keeps the file as it is, so the copy deploy.sh sends stays in
 use there.
 
+A manual.tsv row whose ephem_sources holds `custody_ephem:<file>@<date>[<date>..<date>]` (a custody project's state
+table, e.g. ../change6/page/src/c3d/data/ce6_ephem.json; cle.adapters.custody) gets the file's last observation
+date after the @, its table span in the brackets and a note on the solution, read from the file's meta. A missing
+file keeps the row (deploy.sh mirrors ../change6's data folder to the LAN server).
+
     ~/.venvs/astro313/bin/python -I scripts/extract_localfit.py
 """
 from __future__ import annotations
@@ -24,7 +29,7 @@ import html
 import json
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -166,6 +171,58 @@ def update_row(row: dict, name: str, fit: dict) -> dict:
     return row
 
 
+CUSTODY_REF = re.compile(r"custody_ephem:([^@\[;]+)(@[^\[;]*)?\[[^\]]*\]")
+
+
+def custody_meta(path: Path) -> dict:
+    """What a custody ephemeris says about itself: meta, burns and the custody block (not the state grid)."""
+    doc = json.loads(path.read_text())
+    m = doc["meta"]
+    day = lambda ms: datetime.fromtimestamp(ms / 1e3, timezone.utc).strftime("%Y-%m-%d")      # noqa: E731
+    t1 = m["t0_ms"] + float(m["step_s"]) * 1e3 * (int(m["n"]) - 1)
+    return {"t0": day(m["t0_ms"]), "t1": day(t1), "first": day(m["obs_first_ms"]), "last": day(m["obs_last_ms"]),
+            "built": str(m.get("built_utc", ""))[:10], "n_obs": m.get("n_obs"), "burns": doc.get("burns") or [],
+            "verdict": (doc.get("custody") or {}).get("verdict", "")}
+
+
+def ephem_note(c: dict, path: Path) -> str:
+    """At most 180 characters (build_master keeps that much of a source note)."""
+    last_burn = max((b["t_ms"] for b in c["burns"]), default=None)
+    rel = Path(shown(path)).parts
+    project = rel[1] if rel[0] == ".." else path.parents[4].name if path.parent.match("page/src/c3d/data") else path.parent.name
+    parts = [f"{project} custody, built {c['built']}: "
+             f"{c['n_obs']} positions {c['first']}..{c['last']}, {len(c['burns'])} burns"
+             + (f" (last {datetime.fromtimestamp(last_burn / 1e3, timezone.utc):%m-%d})" if last_burn else ""),
+             c["verdict"], f"no-burn prediction to {c['t1']}"]
+    note = "; ".join(p for p in parts if p)
+    return note if len(note) <= 180 else note[:179] + "…"
+
+
+def run_custody(lines: list, header: list, root: Path = ROOT) -> int:
+    """Refresh the manual.tsv rows that name a custody ephemeris, in place; returns the number of rows changed."""
+    col_src, col_notes, edits = header.index("ephem_sources"), header.index("notes"), 0
+    for k in range(1, len(lines)):
+        f = lines[k].split("\t")
+        if len(f) != len(header) or not CUSTODY_REF.search(f[col_src]):
+            continue
+        ref = CUSTODY_REF.search(f[col_src])[1]
+        path = root / ref
+        if not path.exists():
+            print(f"  {ref}: not here; kept {f[col_src]}")
+            continue
+        c = custody_meta(path)
+        f[col_src] = CUSTODY_REF.sub(f"custody_ephem:{ref}@{c['last']}[{c['t0']}..{c['t1']}]", f[col_src])
+        f[col_notes] = ephem_note(c, path)
+        line = "\t".join(f)
+        if line == lines[k]:
+            print(f"  {ref}: up to date (positions to {c['last']})")
+            continue
+        lines[k] = line
+        edits += 1
+        print(f"  {ref}: positions to {c['last']}, table {c['t0']}..{c['t1']}, built {c['built']}")
+    return edits
+
+
 def run(statevec: Path = STATEVEC, manual: Path = MANUAL, root: Path = ROOT) -> int:
     """Import every <SOURCE>-tagged state file; manual.tsv is edited line by line (other rows stay byte-identical)."""
     lines = manual.read_text().split("\n")
@@ -196,6 +253,7 @@ def run(statevec: Path = STATEVEC, manual: Path = MANUAL, root: Path = ROOT) -> 
         lines[k] = line
         edits += 1
         print(f"  {path.name}: {tag(old, 'FIT') or 'state'} -> {tag(new, 'FIT')} (epoch {fit['utc']} UTC)")
+    edits += run_custody(lines, header, root)
     if edits:
         manual.write_text("\n".join(lines))
     return 1 if bad else 0

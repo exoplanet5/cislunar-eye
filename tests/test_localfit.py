@@ -144,6 +144,35 @@ class LocalFitTest(unittest.TestCase):
                 self.assertEqual(L.run(sv, manual, d), 0)                                     # idempotent
             self.assertEqual((manual.read_text(), (sv / "DRO-A.txt").read_text()), before)
 
+    def test_custody_ephem_row_follows_its_file(self):
+        """A manual.tsv row naming a custody ephemeris gets the file's last position date, table span and note."""
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            data = d / "change6" / "page" / "src" / "c3d" / "data"
+            data.mkdir(parents=True)
+            ms = lambda iso: L.Time(iso, scale="utc").unix * 1e3                                       # noqa: E731
+            (data / "ce6_ephem.json").write_text(json.dumps({
+                "meta": {"built_utc": "2026-12-26T06:56:46Z", "t0_ms": ms("2025-11-09T00:00:00"), "step_s": 3600.0, "n": 10777,
+                         "obs_first_ms": ms("2025-11-28T00:45:15"), "obs_last_ms": ms("2026-12-25T15:48:01"), "n_obs": 254},
+                "burns": [{"t_ms": ms("2026-12-05T16:07:00"), "dv_ms": 0.1}, {"t_ms": ms("2026-12-13T18:56:00"), "dv_ms": 0.1}],
+                "custody": {"verdict": "held, solution needs new nodes"}}))
+            ref = "change6/page/src/c3d/data/ce6_ephem.json"
+            old = row("custody/change6", "Chang'e-6 orbiter", "x", "user note").replace(
+                "statevec:catalog/custody/change6[x..x]", f"custody_ephem:{ref}@2026-01-01[2026-01-01..2026-01-01]")
+            gone = old.replace(ref, "nowhere/ce6_ephem.json")
+            manual = d / "manual.tsv"
+            manual.write_text("\n".join([HEADER, old, gone]) + "\n")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(L.run(d / "no-statevec", manual, d), 0)
+            lines = manual.read_text().split("\n")
+            new = dict(zip(HEADER.split("\t"), lines[1].split("\t")))
+            self.assertEqual(new["ephem_sources"], f"custody_ephem:{ref}@2026-12-25[2025-11-09..2027-02-01]")
+            self.assertEqual(new["notes"], "change6 custody, built 2026-12-26: 254 positions 2025-11-28..2026-12-25, 2 burns "
+                                           "(last 12-13); held, solution needs new nodes; no-burn prediction to 2027-02-01")
+            self.assertEqual(lines[2], gone)                                                   # no file: kept as it is
+            self.assertIn("not here", out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

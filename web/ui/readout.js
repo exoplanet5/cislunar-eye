@@ -295,12 +295,14 @@ function position(T, w, t, site) {
 }
 
 // Quality word in its colour, then what it rests on: the fit arc (the TLE span for a Bill Gray TLE, the epoch of a
-// hand-supplied state vector), else QUALITY.
+// hand-supplied state vector, the last position of a custody solution), else QUALITY.
 function qualityHtml(T, seg, w) {
   const q = escapeHtml(seg.quality), p = primary(T.cat), s = Date.parse(p?.start), e = Date.parse(p?.end);
   if (!((q === 'fit' || q === 'extrap') && Number.isFinite(s) && Number.isFinite(e))) return `<span class="q q-${q}">${q}</span>${QUALITY[q] ? ` · ${QUALITY[q]}` : ''}`;
   const short = dayText(s, w.t0).length < 6 && dayText(e, w.t0).length < 6, day = x => `<span class="nw">${short ? dayText(x, w.t0) : utc(x).slice(0, 10)}</span>`;
   if (p.kind === 'statevec') return `<span class="q q-${q}">${q}</span> · state vector of ${day(s)}`;
+  const last = p.kind === 'custody_ephem' ? Date.parse(String(p.ref).split('@')[1]) : NaN;             // the table spans more than the data
+  if (Number.isFinite(last)) return `<span class="q q-${q}">${q}</span> · custody solution, positions to ${day(last)}`;
   return `<span class="q q-${q}">${q}</span> · ${p.kind === 'bgtle' ? 'TLEs' : 'fit arc'} ${day(s)} → ${day(e)}`;
 }
 

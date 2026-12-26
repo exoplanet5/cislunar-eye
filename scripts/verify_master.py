@@ -7,6 +7,7 @@
   bgtle          the Bill Gray file must exist in ~/tles
   neocpsat_fit   the fit page / elements file must exist
   statevec       the state vector file must exist
+  custody_ephem  the custody ephemeris file must exist (../change6 is mirrored to the LAN server by deploy.sh)
   pluto_mpec     the pseudo-MPEC must be cached under work/cache/neocp/mpecs/ or ../neocpsat/mpecs/
   SATCAT         every real NORAD number is looked up once on Space-Track (space-track skill CLI);
                  a DECAY date before now on a non-terminal object is an error
@@ -102,6 +103,9 @@ def main():
         elif kind == "statevec":
             if not (ROOT / ref).exists():
                 verdict, detail = "FAIL", f"state vector file {ref} missing"
+        elif kind == "custody_ephem":
+            if not (ROOT / ref.split("@")[0]).exists():
+                verdict, detail = "FAIL", f"custody ephemeris {ref.split('@')[0]} missing"
         elif kind == "neocpsat_fit":
             path = ref.split("@")[0]
             cands = [ROOT / path, NEOCPSAT / path.removeprefix("../neocpsat/"), (ROOT / path).resolve()]

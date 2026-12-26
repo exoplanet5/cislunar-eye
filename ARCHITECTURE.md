@@ -16,6 +16,22 @@
 
 ---
 
+## Amendment of 2026-12-26 (overrides the body and the earlier amendments where they conflict)
+
+- **AM18. The Chang'e 6 orbiter follows `../change6` custody.** Your decision: its orbit comes from the custody routine
+  set up in `../change6` (`scripts/custody.py`).
+  - Source kind `custody_ephem:<file>@<last position>[<table start>..<table end>]` (catalog/sources/manual.tsv, row
+    `custody/change6`), adapter `cle.adapters.custody`: the file is `../change6/page/src/c3d/data/ce6_ephem.json`,
+    the 3D page's ephemeris, which the routine rebuilds on every run. Its object column is taken as it is (the custody
+    solution: every burn, its force model and AMR) and Hermite-interpolated; its 2-minute block round a close lunar
+    pass replaces the hourly states there (the 2025 Dec 12 flyby at 3,178 km gives a 96 km hourly Hermite error).
+    float32 keeps about 0.03 km at lunar distance. `fit` over the positions ± 2 d, `extrap` after, as for find_orb.
+  - `build_master.judge`: rank 1.5 (with a state vector) while the table spans the whole window and its positions
+    end within FIT_OK_DAYS; else unusable, so the neocpsat fit takes over. `scripts/extract_localfit.py` rewrites the
+    row's date, span and note from the file's meta; `deploy.sh` mirrors only that data folder to the LAN server.
+  - Page: badge **C** "custody solution"; the Data card says "custody solution, positions to <date>".
+  - A burn after the last position is not in the prediction; the caveat says so.
+
 ## Amendment of 2026-12-21 (overrides the body and the earlier amendments where they conflict)
 
 - **AM17. DRO-A and DRO-B follow `../droab-dynamics` custody.** Your decision: the DRO objects get custody routinely

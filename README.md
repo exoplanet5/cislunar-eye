@@ -339,10 +339,20 @@ it repeats to ≈ 0.05 km, and the NEOCP-class fits stay bitwise identical betwe
   by hand).
 - A few targets with new inputs: `ops/refresh.sh <cid> ...` runs `make one` here, then `ops/server/deploy.sh one` on
   the LAN server, and prints one line per target for each machine. It doesn't publish, and the checks stay with the
-  daily and weekly runs. neocpsat targets (Spektr-R, Chang'e 3 R/B, Chang'e 6 ...) follow their newest combined page,
+  daily and weekly runs. neocpsat targets (Spektr-R, Chang'e 3 R/B, IMP-8 ...) follow their newest combined page,
   refitted with the options `../neocpsat/batch_fits.json` registers for it. A state file with `<SOURCE>glob</SOURCE>`
   follows the newest file it matches, by epoch, including its `manual.tsv` row (`scripts/extract_localfit.py`, part of
   every extract): a local Find_Orb pseudo-MPEC, or a custody state in hpop's paste format.
+- **The Chang'e 6 orbiter follows `../change6` custody** (since 2026-12-26). Its custody routine there
+  (`scripts/custody.py run`, which ends by rebuilding its 3D page) writes `page/src/c3d/data/ce6_ephem.json`: hourly
+  geocentric ICRF states (km, km/s, float32, DE440s) from 2025-11-09 to a month past the last position, with 2-minute
+  states round close lunar passes, the reconstruction through every fitted burn up to the last position and the
+  no-burn prediction after it. The page draws that table as it is (`src/cle/adapters/custody.py`, badge **C**; `fit`
+  to the last position + 2 d, `extrap` after). Its `manual.tsv` row (`custody_ephem:<file>@<last position>[<table
+  span>]`) and note are refreshed from the file on every extract (`scripts/extract_localfit.py`); it ranks with a
+  state vector while the table covers the whole window and its positions end within 30 d, else the catalog falls back
+  to the neocpsat fit. After a custody run: `ops/refresh.sh change-6-orbiter`. `ops/server/deploy.sh` mirrors only
+  `../change6/page/src/c3d/data/` to the LAN server.
 - **DRO-A and DRO-B follow `../droab-dynamics` custody** (since 2026-12-21). Each custody run there
   (`src/custody.py`) writes `states/dro-X_<date>.txt` (m, m/s, Earth-centred ICRF, UTC) with a `.json` beside it
   (status, AMR, 1σ, the positions and nights used, a fitted burn). `catalog/statevec/DRO-A.txt` and `DRO-B.txt`
@@ -377,7 +387,7 @@ only by an explicit `make install-launchd` (copy to `~/Library/LaunchAgents` + `
   5 find_orb, 1 Bill Gray TLE. Before the viewer exclusion the same list gave 102 listed and 93 drawn; the 20 rows that
   left are 5 natural objects, 8 NEOCP live and 7 NEOCP archive rows. Catalog tracklets: Falcon Heavy-013 S2 47
   (`targets-helio.js`), Tiandu-1 14 and Multijunk 11 (`targets-cislunar.js`), Spektr-RG 14 (`targets-se.js`).
-- **Not drawn:** Chang'e-6 orbiter, because no coherent find_orb fit covers the window (details in `build/validation_report.md`). Since 2026-12-05 Queqiao-1/2, Tiandu-2 (no orbit) and the decayed, impacted or landed objects are tier 3, so the viewer lists no "not drawn" rows.
+- **Not drawn (2026-11-01):** Chang'e-6 orbiter, because no coherent find_orb fit covered the window (details in `build/validation_report.md`); it is drawn from neocpsat fits since November and from the `../change6` custody solution since 2026-12-26. Since 2026-12-05 Queqiao-1/2, Tiandu-2 (no orbit) and the decayed, impacted or landed objects are tier 3, so the viewer lists no "not drawn" rows.
 - **Page:** `dist/index.html` is 7.3 MiB (7,644,935 bytes with the Earth, night-lights and Moon textures and the packed
   star catalogue); `dist/data/*.js` totals 3.6 MB (4.1 MB with the NEOCP and natural rows), with `targets-cislunar.js`
   1.6 MB and `targets-lunar.js` 1.4 MB; there is no `neocp.js` any more.
@@ -425,8 +435,10 @@ only by an explicit `make install-launchd` (copy to `~/Library/LaunchAgents` + `
   within 0.05 AU now or later in the window, tier 2 while it returns within 0.05 AU by 2030, else tier 3. Its
   distances are the Horizons sweep's (three epochs, weekly), and "returns" reads only the 2024–2030 minimum, so a
   second approach after an earlier, closer one is not seen.
-- **Chang'e-6 orbiter** is listed but not drawn: it manoeuvres, its 2026-10-01 page is 4 observations over 23 minutes
-  (unbound fit), and every older bound fit misses those observations by 31–143°.
+- **Chang'e-6 orbiter manoeuvres** (0.1–0.6 m/s about every 16 days in 2026). Since 2026-12-26 it is the `../change6`
+  custody solution, which fits those burns; beyond its last position the prediction has none, so the track goes
+  wrong at the next burn until the custody routine runs again. (Until November it was listed but not drawn: no single
+  find_orb fit was coherent across the burns.)
 - **TESS Space-Track GP sets are unusable**: up to 330,992 km from Horizons, so TESS uses Horizons. The other GP vs Horizons checks agree to 114 km (Titan-3C R/B) and 327 km (XMM R/B); both of those Horizons records are TLE-based.
 - **Multijunk** (area-to-mass about 20 m²/kg): the Oct 15 fit does not describe the Oct 6–9 astrometry, so a few of its tracklet dots sit up to 7,120 km off the track.
 - **NEOCP and natural objects** are no longer in the viewer's catalog: the master list keeps its NEOCP live / archive

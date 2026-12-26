@@ -72,6 +72,17 @@ class JudgeTest(unittest.TestCase):
             self.assertTrue(1 < rank < 2, days)          # partial Horizons 1 < state vector < Bill Gray TLE 2
         self.assertIsNone(bm.judge({"kind": "statevec", "start": None, "end": None, "ref": "x.txt", "raw": ""}, False)[0])
 
+    def test_custody_ephem_ranks_with_statevec_while_it_covers_the_window(self):
+        """A custody table ranks 1.5 while it spans the whole window and its positions end within FIT_OK_DAYS."""
+        d = lambda n: (bm.NOW + timedelta(days=n)).isoformat()                                      # noqa: E731
+        e = lambda s, t, last: {"kind": "custody_ephem", "start": bm.pdate(d(s)), "end": bm.pdate(d(t)),  # noqa: E731
+                                "ref": f"../change6/page/src/c3d/data/ce6_ephem.json@{d(last)}", "raw": ""}
+        self.assertEqual(bm.judge(e(-400, 40, -1), False)[:2], (1.5, "window"))
+        self.assertIsNone(bm.judge(e(-400, 5, -1), False)[0])            # the table ends inside the window
+        self.assertIsNone(bm.judge(e(-400, 40, -40), False)[0])          # positions too old
+        self.assertLess(bm.judge(e(-400, 40, -1), False)[0], bm.judge({"kind": "neocpsat_fit", "start": None,
+                                                                       "end": bm.NOW - timedelta(days=1)}, False)[0])
+
     def test_ephem_skip(self):
         """overrides.tsv ephem_skip: the skipped kind is neither picked nor kept as stale; the next source leads."""
         bm.set_now("2026-11-10")
@@ -104,6 +115,17 @@ class StatevecFilesTest(unittest.TestCase):
             self.assertIsNotNone(m, item)
             _, epoch, _ = hpop.read_state(ROOT / m[1])
             self.assertEqual((m[2], m[3]), (epoch[:10], epoch[:10]), f"{item}: file epoch {epoch}")
+        # custody_ephem items: their @date and [span] are what the file says (scripts/extract_localfit.py writes them)
+        sys.path.insert(0, str(ROOT / "scripts"))
+        spec = importlib.util.spec_from_file_location("extract_localfit", ROOT / "scripts/extract_localfit.py")
+        lf = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lf)
+        for item in [i for r in bm.read_tsv(bm.SRC / "manual.tsv") for i in r["ephem_sources"].split(";") if i.startswith("custody_ephem:")]:
+            m = re.fullmatch(r"custody_ephem:(.+)@(\d{4}-\d\d-\d\d)\[(\d{4}-\d\d-\d\d)\.\.(\d{4}-\d\d-\d\d)\]", item)
+            self.assertIsNotNone(m, item)
+            if (ROOT / m[1]).exists():                                   # the LAN server has only what deploy.sh mirrors
+                c = lf.custody_meta(ROOT / m[1])
+                self.assertEqual((m[2], m[3], m[4]), (c["last"], c["t0"], c["t1"]), item)
 
 
 @unittest.skipUnless(HAVE_SOURCES, "catalog/sources not present")
